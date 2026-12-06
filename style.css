@@ -221,3 +221,39 @@ body.night .leaflet-control-zoom a, body.night .leaflet-control-attribution, bod
   background: #111a2b; color: #e5e9f0; border-color: #2a3446;
 }
 body.night .leaflet-control-attribution a { color: #93c5fd; }
+
+/* ───── 3단계: 근접 정밀 안내 ───── */
+.guide {
+  position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column;
+  background: #0b1220; color: #fff;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px calc(14px + var(--safe-b));
+}
+.guide.arrived { background: #064e3b; }
+.guide-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.guide-title { display: flex; flex-direction: column; min-width: 0; }
+.guide-title strong { font-size: 22px; }
+.guide-title small { font-size: 14px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guide .btn { background: #1a2538; border-color: #2a3446; color: #fff; }
+.guide .btn.primary { background: var(--blue); border-color: var(--blue); }
+.guide .btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
+.guide.arrived .btn.primary { background: #10b981; border-color: #10b981; color: #052e1f; }
+.guide-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.g-dial {
+  position: relative; width: min(70vw, 300px); aspect-ratio: 1; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.18); margin-bottom: 10px;
+}
+.g-rose { position: absolute; inset: 0; transition: transform .15s linear; }
+.g-rose span {
+  position: absolute; left: 50%; top: -14px; transform: translateX(-50%);
+  background: var(--red); color: #fff; font-weight: 800; font-size: 14px; padding: 2px 7px; border-radius: 6px;
+}
+.g-arrow { position: absolute; inset: 14%; width: 72%; height: 72%; fill: #facc15; transition: transform .15s linear; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
+.g-check { position: absolute; inset: 0; display: grid; place-items: center; font-size: min(40vw, 170px); font-weight: 900; color: #6ee7b7; }
+.g-dist { font-size: clamp(44px, 14vw, 72px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.g-dir { font-size: 20px; font-weight: 700; }
+.g-status { font-size: 15.5px; opacity: .9; min-height: 1.4em; }
+.guide-foot { display: flex; flex-direction: column; gap: 8px; }
+.guide .note { color: #b6c0cf; text-align: center; }
+.arrive-badge { background: #059669; color: #fff; font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 999px; }
+.near-hint { font-size: 14px; font-weight: 700; color: #b45309; }
+body.night .near-hint { color: #fbbf24; }

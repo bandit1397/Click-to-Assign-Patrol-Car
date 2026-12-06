@@ -20,7 +20,10 @@
     cars: 'pcm.cars', nav: 'pcm.nav', myCar: 'pcm.myCar',
     draft: 'pcm.draft', draftPrev: 'pcm.draftPrev', view: 'pcm.view',
     templates: 'pcm.templates', theme: 'pcm.theme', home: 'pcm.home',
+    arrive: 'pcm.arrive', seen: 'pcm.seen',
   };
+  const NEAR_M = 200;              // 이 거리 안이면 정밀 안내 권장
+  const DEFAULT_ARRIVE_M = 30;     // 기본 도착 판정 반경
   const DEFAULT_VALID_H = 12;     // 기본 유효시간 (교대 근무 기준)
   const MAX_TEMPLATES = 30;
 
@@ -36,6 +39,16 @@
   const fmtTime = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)}km`);
   const mission = (i) => MISSIONS[i] || MISSIONS[0];
+
+  // a → b 방위각 (북=0°, 시계방향)
+  function bearing(a, b) {
+    const rad = Math.PI / 180;
+    const y = Math.sin((b.lng - a.lng) * rad) * Math.cos(b.lat * rad);
+    const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lng - a.lng) * rad);
+    return (Math.atan2(y, x) / rad + 360) % 360;
+  }
+  const DIRS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+  const dirName = (deg) => DIRS[Math.round(deg / 45) % 8];
 
   function haversine(a, b) {
     const R = 6371000, rad = Math.PI / 180;
@@ -57,6 +70,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     ['#assignModal', '#shareModal', '#settingsModal', '#qrModal', '#tplModal'].forEach(closeModal);
+    if (guideOpen) closeGuide();
   });
 
   async function copyText(text) {
@@ -240,10 +254,13 @@
     if (watchId != null) return;
     let pending = me ? null : onFix;
     watchId = navigator.geolocation.watchPosition((p) => {
-      me = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      me = {
+        lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy,
+        speed: p.coords.speed, heading: p.coords.heading, at: Date.now(),
+      };
       drawMe();
       if (pending) { pending(me); pending = null; }
-      if (mode === 'viewer') renderCard();
+      if (mode === 'viewer') { renderCard(); renderGuide(); }
     }, (e) => {
       toast(geoErr(e), 5000);
       navigator.geolocation.clearWatch(watchId); watchId = null;
@@ -268,6 +285,7 @@
   let mode = 'editor';
   let cars = load(LS.cars, DEFAULT_CARS);
   let navApp = load(LS.nav, 'kakao');
+  let arriveM = [10, 20, 30, 50].includes(load(LS.arrive, DEFAULT_ARRIVE_M)) ? load(LS.arrive, DEFAULT_ARRIVE_M) : DEFAULT_ARRIVE_M;
   if (!NAV[navApp]) navApp = 'kakao';
 
   // ═════════ 팀장: 배치 작성 ═════════
@@ -626,10 +644,166 @@
     const expired = exp && Date.now() > exp;
     $('#expiredBanner').hidden = !expired;
     if (expired) $('#expiredBanner').textContent = `⚠ 만료된 지시입니다 (${fmtTime(exp)} 만료). 최신 배치를 팀장에게 확인하세요.`;
+    const ob = $('#oldBanner');
+    ob.hidden = !olderThan;
+    if (olderThan) ob.textContent = `⚠ 이전 지시입니다. 이 휴대폰에서 더 최신 지시(${olderThan.no}차, ${fmtTime(olderThan.at)} 발령)를 열었습니다. 최신 링크를 확인하세요.`;
     renderMarkersViewer();
     renderCarChips();
     renderCard();
   }
+
+  // ── 이전 지시 경고: 같은 제목의 지시 중 가장 최신 것을 기억 ──
+  let olderThan = null;
+  function checkOrder(p) {
+    const key = norm(p.title) || '-';
+    const seen = load(LS.seen, {});
+    const prev = seen && typeof seen === 'object' ? seen[key] : null;
+    const newer = prev && (prev.no > p.no || (prev.no === p.no && prev.at > p.at));
+    if (newer) return prev;
+    const next = { ...(seen || {}), [key]: { no: p.no, at: p.at, t: Date.now() } };
+    const keys = Object.keys(next).sort((a, b) => next[b].t - next[a].t);
+    store(LS.seen, Object.fromEntries(keys.slice(0, 50).map((k) => [k, next[k]])));
+    return null;
+  }
+
+  // ───────── 근접 정밀 안내 ─────────
+  let guideOpen = false, compass = null, compassAt = 0, arrivedOnce = false, rafPending = false, wakeLock = null;
+
+  function smoothAngle(prev, next, k) {
+    const diff = ((next - prev + 540) % 360) - 180;
+    return (prev + diff * k + 360) % 360;
+  }
+  function onOrient(e) {
+    let h = null;
+    if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading; // iOS
+    else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;                                                 // Android
+    if (h == null) return;
+    const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+    h = (h + ang + 360) % 360;
+    compass = compass == null ? h : smoothAngle(compass, h, 0.25);
+    compassAt = Date.now();
+    if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; renderGuide(); }); }
+  }
+  // 반드시 버튼을 누른 직후(사용자 동작 안)에서 호출해야 iOS 권한 창이 뜬다.
+  function startCompass() {
+    if (typeof DeviceOrientationEvent === 'undefined') return;
+    const attach = () => {
+      if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient);
+      else window.addEventListener('deviceorientation', onOrient);
+    };
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then((r) => { if (r === 'granted') attach(); }).catch(() => {});
+    } else attach();
+  }
+  function stopCompass() {
+    window.removeEventListener('deviceorientationabsolute', onOrient);
+    window.removeEventListener('deviceorientation', onOrient);
+    compass = null;
+  }
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch { /* 화면 켜짐 유지 미지원 */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (guideOpen && document.visibilityState === 'visible') keepAwake(true); });
+
+  function openGuide() {
+    const it = shown && shown.items.find((x) => x.id === selectedId);
+    if (!it) return;
+    startCompass();
+    startWatch(null);
+    guideOpen = true; arrivedOnce = false;
+    $('#gCar').textContent = it.car;
+    $('#gDesc').textContent = it.desc || `${mission(it.m).name}${it.time ? ' · ' + it.time : ''}`;
+    $('#guide').hidden = false;
+    keepAwake(true);
+    renderGuide();
+  }
+  function closeGuide() {
+    guideOpen = false;
+    $('#guide').hidden = true;
+    stopCompass();
+    keepAwake(false);
+  }
+
+  // 방향 기준: 이동 중(시속 약 11km 이상)이면 GPS 진행방향, 아니면 나침반, 둘 다 없으면 북쪽 기준
+  function currentHeading() {
+    if (me && me.speed > 3 && Number.isFinite(me.heading) && Date.now() - me.at < 5000) return { deg: me.heading, src: 'GPS 진행방향 기준' };
+    if (compass != null && Date.now() - compassAt < 3000) return { deg: compass, src: '나침반 기준 (차량 안에서는 오차가 클 수 있음)' };
+    return null;
+  }
+
+  function renderGuide() {
+    if (!guideOpen) return;
+    const it = shown && shown.items.find((x) => x.id === selectedId);
+    if (!it) { closeGuide(); return; }
+    const g = $('#guide');
+    if (!me) {
+      $('#gDist').textContent = '…';
+      $('#gDir').textContent = '내 위치 확인 중';
+      $('#gStatus').textContent = '실외에서 GPS 신호를 기다리는 중입니다.';
+      $('#gNote').textContent = '';
+      $('#gNav').hidden = true;
+      return;
+    }
+    const d = haversine(me, it);
+    const brg = bearing(me, it);
+    const hd = currentHeading();
+    const arrived = d <= arriveM;
+    g.classList.toggle('arrived', arrived);
+    $('#gCheck').hidden = !arrived;
+    $('#gArrow').style.display = arrived ? 'none' : '';
+    $('#gArrow').style.transform = `rotate(${hd ? brg - hd.deg : brg}deg)`;
+    $('#gRose').style.transform = `rotate(${hd ? -hd.deg : 0}deg)`;
+    $('#gDist').textContent = fmtDist(d);
+    $('#gDir').textContent = arrived ? '배치 지점 도착' : `${dirName(brg)}쪽 (${Math.round(brg)}°)`;
+    const poorGps = me.acc > Math.max(arriveM, GPS_WARN_M);
+    $('#gStatus').textContent = arrived
+      ? `반경 ${arriveM}m 안에 들어왔습니다.`
+      : d > NEAR_M ? '아직 멀리 있습니다. 길안내 앱으로 이동한 뒤 사용하세요.' : '화살표 방향으로 이동하세요.';
+    $('#gNote').textContent = (hd ? hd.src : '방향 센서 없음 — 빨간 N이 위쪽이 되도록 휴대폰을 북쪽으로 향하세요 (지도 기준)')
+      + ` · GPS ±${Math.round(me.acc)}m` + (poorGps ? ' (오차가 커서 판정이 부정확할 수 있음)' : '');
+    $('#gNav').hidden = d <= NEAR_M;
+    $('#gNav').textContent = `${NAV[navApp].label} 길안내로 이동`;
+    $('#gReport').textContent = arrived ? '도착 보고 보내기' : '현재 위치 보고';
+    if (arrived && !arrivedOnce) {
+      arrivedOnce = true;
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+  }
+
+  function reportText(it) {
+    const now = new Date();
+    const d = me ? haversine(me, it) : null;
+    const arrived = d != null && d <= arriveM;
+    const lines = [
+      `[${arrived ? '도착 보고' : '위치 보고'}] ${it.car} · ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+      `지시: ${shown.title || '순찰차 배치'} (${shown.no}차)`,
+    ];
+    if (it.desc) lines.push(`배치: ${it.desc}`);
+    if (d == null) lines.push('현재 위치 미확인');
+    else if (arrived) lines.push(`배치 지점 도착 (지점과 ${Math.round(d)}m, GPS ±${Math.round(me.acc)}m)`);
+    else lines.push(`배치 지점까지 ${dirName(bearing(me, it))}쪽 ${fmtDist(d)} 이동 중 (GPS ±${Math.round(me.acc)}m)`);
+    return lines.join('\n');
+  }
+
+  $('#gClose').addEventListener('click', closeGuide);
+  $('#gNav').addEventListener('click', () => {
+    const it = shown.items.find((x) => x.id === selectedId);
+    if (it) startNav(navApp, it);
+  });
+  $('#gReport').addEventListener('click', async () => {
+    const it = shown.items.find((x) => x.id === selectedId);
+    if (!it) return;
+    const text = reportText(it);
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    toast(await copyText(text) ? '보고 문구를 복사했습니다. 카카오톡에 붙여 넣으세요.' : '복사에 실패했습니다.', 3500);
+  });
 
   function renderMarkersViewer() {
     markerLayer.clearLayers();
@@ -657,20 +831,29 @@
     const it = shown && shown.items.find((x) => x.id === selectedId);
     if (!it) { card.hidden = true; return; }
     const ms = mission(it.m);
-    const dist = me ? `현재 위치에서 직선 ${fmtDist(haversine(me, it))}` + (me.acc > GPS_WARN_M ? ` (GPS 오차 ±${Math.round(me.acc)}m)` : '') : '내 위치 확인 중…';
+    const d = me ? haversine(me, it) : null;
+    const arrived = d != null && d <= arriveM;
+    const near = d != null && d <= NEAR_M;
+    const dist = d == null ? '내 위치 확인 중…'
+      : `현재 위치에서 ${dirName(bearing(me, it))}쪽 ${fmtDist(d)}` + (me.acc > GPS_WARN_M ? ` (GPS 오차 ±${Math.round(me.acc)}m)` : '');
     const order = [navApp, ...Object.keys(NAV).filter((k) => k !== navApp)];
+    const navBtn = `<button type="button" class="btn block ${NAV[order[0]].cls || 'primary'}" data-nav="${order[0]}">${NAV[order[0]].label} 길안내 시작</button>`;
+    const guideBtn = `<button type="button" class="btn block primary" data-act="guide">🧭 정밀 안내${arrived ? ' · 도착 보고' : ''}</button>`;
     card.innerHTML = `
       <div class="card-head">
         <span class="car">${esc(it.car)}</span>
         <span class="badge" style="background:${ms.color}">${esc(ms.name)}</span>
         ${it.time ? `<span class="card-line">${esc(it.time)}</span>` : ''}
+        ${arrived ? '<span class="arrive-badge">✓ 도착</span>' : ''}
       </div>
       ${it.desc ? `<div class="card-line"><span class="k">위치</span>${esc(it.desc)}</div>` : ''}
       ${it.memo ? `<div class="card-line"><span class="k">메모</span>${esc(it.memo)}</div>` : ''}
       <div class="dist">${esc(dist)}</div>
-      <button type="button" class="btn block ${NAV[order[0]].cls || 'primary'}" data-nav="${order[0]}">${NAV[order[0]].label} 길안내 시작</button>
+      ${near && !arrived ? `<div class="near-hint">목표 ${NEAR_M}m 이내 — 정밀 안내로 정확한 지점을 찾으세요.</div>` : ''}
+      ${near ? guideBtn + navBtn : navBtn}
       <div class="row">
         ${order.slice(1).map((k) => `<button type="button" class="btn" data-nav="${k}">${NAV[k].label}</button>`).join('')}
+        ${near ? '' : '<button type="button" class="btn" data-act="guide">🧭 정밀 안내</button>'}
         <button type="button" class="btn" data-act="both">나와 함께 보기</button>
       </div>`;
     card.hidden = false;
@@ -706,6 +889,7 @@
     if (!it) return;
     const nb = e.target.closest('[data-nav]');
     if (nb) { startNav(nb.dataset.nav, it); return; }
+    if (e.target.closest('[data-act="guide"]')) { openGuide(); return; }
     if (e.target.closest('[data-act="both"]')) {
       if (!me) { toast('내 위치 확인 중입니다. 잠시 후 다시 누르세요.'); startWatch(null); return; }
       map.fitBounds(L.latLngBounds([[it.lat, it.lng], [me.lat, me.lng]]), { padding: [50, 50], maxZoom: 18 });
@@ -735,6 +919,7 @@
     $('#setNav').value = navApp;
     $('#setMyCar').textContent = load(LS.myCar, '') || '-';
     $('#setTheme').value = theme;
+    $('#setArrive').value = String(arriveM);
     fillHome(homeView());
     renderInstall();
     openModal('#settingsModal');
@@ -790,10 +975,12 @@
     if (!cars.length) cars = DEFAULT_CARS.slice();
     navApp = $('#setNav').value;
     theme = $('#setTheme').value;
+    arriveM = parseInt($('#setArrive').value, 10) || DEFAULT_ARRIVE_M;
+    store(LS.arrive, arriveM);
     store(LS.cars, cars); store(LS.nav, navApp); store(LS.theme, theme);
     applyTheme();
     closeModal('#settingsModal');
-    if (mode === 'viewer') renderCard();
+    if (mode === 'viewer') { renderCard(); renderGuide(); }
     toast(outside ? '저장했습니다. 단, 시작 위치가 국내 범위를 벗어났습니다. 좌표를 확인하세요.' : '설정을 저장했습니다.', outside ? 4500 : 2800);
   });
 
@@ -827,6 +1014,7 @@
       return;
     }
 
+    olderThan = checkOrder(shown);
     const my = norm(load(LS.myCar, ''));
     const mine = my && shown.items.find((x) => norm(x.car) === my);
     renderViewer();

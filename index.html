@@ -62,6 +62,7 @@
   <!-- 직원: 배치 확인 -->
   <section id="viewerPanel" class="panel" hidden>
     <div id="expiredBanner" class="banner" hidden></div>
+    <div id="oldBanner" class="banner" hidden></div>
     <input id="carSearch" class="input" type="search" placeholder="내 순찰차 번호 검색 (예: 21)" autocomplete="off" enterkeyhint="search">
     <div id="carChips" class="chips"></div>
     <div id="carCard" hidden></div>
@@ -181,6 +182,13 @@
       <button id="homeFromMap" class="btn" type="button">지금 지도 화면으로 지정</button>
       <button id="homeClear" class="btn" type="button">지정 해제</button>
     </div>
+    <label class="lbl" for="setArrive">도착 판정 반경</label>
+    <select id="setArrive" class="input">
+      <option value="10">10m (매우 엄격)</option>
+      <option value="20">20m</option>
+      <option value="30">30m (권장)</option>
+      <option value="50">50m (건물 밀집 지역)</option>
+    </select>
     <label class="lbl" for="setTheme">화면 모드</label>
     <select id="setTheme" class="input">
       <option value="auto">자동 (휴대폰 설정 따름)</option>
@@ -196,6 +204,29 @@
       <button id="setSave" class="btn primary grow" type="button">저장</button>
     </div>
     <p class="note fine">지도 © OpenStreetMap contributors · 배치 정보는 서버에 저장되지 않고 링크 안에만 담깁니다.</p>
+  </div>
+</div>
+
+<!-- 근접 정밀 안내 -->
+<div id="guide" class="guide" hidden role="dialog" aria-modal="true" aria-labelledby="gCar">
+  <div class="guide-top">
+    <div class="guide-title"><strong id="gCar"></strong><small id="gDesc"></small></div>
+    <button id="gClose" class="btn" type="button">지도로</button>
+  </div>
+  <div class="guide-main">
+    <div id="gDial" class="g-dial">
+      <div id="gRose" class="g-rose"><span>N</span></div>
+      <svg id="gArrow" class="g-arrow" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 L82 86 L50 68 L18 86 Z"/></svg>
+      <div id="gCheck" class="g-check" hidden>✓</div>
+    </div>
+    <div id="gDist" class="g-dist">-</div>
+    <div id="gDir" class="g-dir"></div>
+    <div id="gStatus" class="g-status"></div>
+  </div>
+  <div class="guide-foot">
+    <p id="gNote" class="note"></p>
+    <button id="gNav" class="btn block kakao" type="button" hidden>길안내 앱으로 이동</button>
+    <button id="gReport" class="btn primary block" type="button">도착 보고</button>
   </div>
 </div>
 
