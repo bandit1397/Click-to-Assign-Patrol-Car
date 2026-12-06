@@ -184,3 +184,40 @@ textarea.input { resize: vertical; }
 }
 
 .leaflet-control-attribution { font-size: 10px; }
+
+/* ───── 2단계 ───── */
+.banner {
+  background: #fef2f2; border: 2px solid var(--red); color: #991b1b;
+  border-radius: 10px; padding: 10px 12px; font-weight: 700; font-size: 14.5px;
+}
+.sheet.center { text-align: center; align-items: stretch; }
+#qrBox { display: grid; place-items: center; padding: 8px 0; }
+#qrBox svg { width: min(78vw, 340px); height: auto; background: #fff; border-radius: 8px; }
+.list li .acts { display: flex; gap: 6px; flex: none; }
+.list li .acts .btn { min-height: 38px; padding: 4px 10px; font-size: 13.5px; }
+.install-ok { color: #059669; font-weight: 700; }
+
+/* 야간 모드: 화면을 어둡게, 지도는 색 반전으로 눈부심 감소 (무료 타일 그대로 사용) */
+body.night {
+  --bg: #0b1220; --line: #2a3446; --text: #e5e9f0; --muted: #9aa5b5;
+  background: var(--bg);
+}
+body.night #topbar { background: #050a14; }
+body.night .icon-btn { background: #16213a; }
+body.night #btnNight { background: #b45309; }
+body.night .panel, body.night .sheet { background: #111a2b; box-shadow: none; }
+body.night .btn { background: #1a2538; }
+body.night .btn.primary { background: #1e40af; border-color: #1e40af; }
+body.night .btn.kakao { background: #d4be00; border-color: #d4be00; color: #111; }
+body.night .btn.ghost { background: transparent; }
+body.night .btn[aria-pressed="true"] { background: #1e3a8a; color: #dbeafe; }
+body.night .btn.danger { background: transparent; }
+body.night .input, body.night .chip { background: #0b1220; }
+body.night .chip.on { background: #e5e9f0; color: #0b1220; border-color: #e5e9f0; }
+body.night .banner { background: #3b0d0d; color: #fecaca; }
+body.night #map { background: #1b1f27; }
+body.night .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.7); }
+body.night .leaflet-control-zoom a, body.night .leaflet-control-attribution, body.night .leaflet-control-scale-line {
+  background: #111a2b; color: #e5e9f0; border-color: #2a3446;
+}
+body.night .leaflet-control-attribution a { color: #93c5fd; }

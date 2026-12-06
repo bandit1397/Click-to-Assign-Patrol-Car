@@ -19,7 +19,10 @@
   const LS = {
     cars: 'pcm.cars', nav: 'pcm.nav', myCar: 'pcm.myCar',
     draft: 'pcm.draft', draftPrev: 'pcm.draftPrev', view: 'pcm.view',
+    templates: 'pcm.templates', theme: 'pcm.theme',
   };
+  const DEFAULT_VALID_H = 12;     // 기본 유효시간 (교대 근무 기준)
+  const MAX_TEMPLATES = 30;
 
   // ───────── 유틸 ─────────
   const $ = (s) => document.querySelector(s);
@@ -53,7 +56,7 @@
   const closeModal = (id) => { $(id).hidden = true; };
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    ['#assignModal', '#shareModal', '#settingsModal'].forEach(closeModal);
+    ['#assignModal', '#shareModal', '#settingsModal', '#qrModal', '#tplModal'].forEach(closeModal);
   });
 
   async function copyText(text) {
@@ -86,6 +89,7 @@
   function compact(p) {
     return {
       t: p.title || '', n: p.no || 1, a: Math.round((p.at || Date.now()) / 60000),
+      ...(p.valid > 0 ? { v: p.valid } : {}),
       c: p.items.map((i) => {
         const r = [i.car, Math.round(i.lat * 1e5), Math.round(i.lng * 1e5), i.m || 0, i.time || '', i.desc || '', i.memo || ''];
         while (r.length > 4 && r[r.length - 1] === '') r.pop();
@@ -109,9 +113,10 @@
         time: str(r[4], 30), desc: str(r[5], 80), memo: str(r[6], 200),
       };
     });
-    const no = Number(o.n);
+    const no = Number(o.n), v = Number(o.v);
     return {
       title: str(o.t, 40), no: Number.isInteger(no) && no > 0 ? no : 1,
+      valid: Number.isInteger(v) && v > 0 && v <= 168 ? v : 0,
       at: Number.isFinite(Number(o.a)) ? Number(o.a) * 60000 : 0, items,
     };
   }
@@ -185,7 +190,7 @@
   L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    maxZoom: 19, crossOrigin: 'anonymous', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   }).addTo(map);
   const markerLayer = L.layerGroup().addTo(map);
 
@@ -262,7 +267,7 @@
   if (!NAV[navApp]) navApp = 'kakao';
 
   // ═════════ 팀장: 배치 작성 ═════════
-  const newPlan = (no = 1) => ({ title: '', no, at: 0, items: [], dirty: false, sharedNo: 0 });
+  const newPlan = (no = 1) => ({ title: '', no, at: 0, valid: DEFAULT_VALID_H, items: [], dirty: false, sharedNo: 0 });
   let plan = load(LS.draft, null);
   if (!plan || !Array.isArray(plan.items)) plan = newPlan();
   let undoStack = [];
@@ -473,6 +478,7 @@
     const d = new Date();
     $('#shareName').value = plan.title || `${d.getMonth() + 1}/${d.getDate()} 순찰차 배치`;
     $('#shareNo').value = plan.sharedNo && plan.dirty ? plan.sharedNo + 1 : plan.no;
+    $('#shareValid').value = String(plan.valid ?? DEFAULT_VALID_H);
     $('#sharePwOn').checked = false; $('#sharePwBox').hidden = true; $('#sharePw').value = '';
     $('#shareForm').hidden = false; $('#shareResult').hidden = true;
     openModal('#shareModal');
@@ -487,11 +493,12 @@
   $('#shareMake').addEventListener('click', async () => {
     const title = $('#shareName').value.trim() || '순찰차 배치';
     const no = Math.max(1, Math.min(999, parseInt($('#shareNo').value, 10) || 1));
+    const valid = parseInt($('#shareValid').value, 10) || 0;
     const pwOn = $('#sharePwOn').checked;
     const pw = $('#sharePw').value;
     if (pwOn && pw.length < 4) { toast('비밀번호를 4자 이상 입력하세요.'); $('#sharePw').focus(); return; }
 
-    plan.title = title; plan.no = no; plan.at = Date.now();
+    plan.title = title; plan.no = no; plan.at = Date.now(); plan.valid = valid;
     let hash;
     try { hash = await encodePlan(plan, pwOn ? pw : ''); } catch (e) { toast(e.message, 5000); return; }
     plan.dirty = false; plan.sharedNo = no;
@@ -499,7 +506,8 @@
     renderEditor();
 
     shareLink = `${baseUrl()}#${hash}`;
-    const lines = [`[순찰차 배치] ${title} (${no}차 지시)`, `발령 ${fmtTime(plan.at)} · ${plan.items.length}대`];
+    const lines = [`[순찰차 배치] ${title} (${no}차 지시)`,
+      `발령 ${fmtTime(plan.at)}${valid ? ` · 유효 ~${fmtTime(plan.at + valid * 3600000)}` : ''} · ${plan.items.length}대`];
     if (!pwOn) {
       [...plan.items].sort((a, b) => a.car.localeCompare(b.car, 'ko', { numeric: true }))
         .forEach((it) => lines.push(`- ${it.car} ${mission(it.m).name}${it.desc ? ' / ' + it.desc : ''}`));
@@ -521,6 +529,87 @@
   $('#shareCopy').addEventListener('click', async () => toast(await copyText(shareMsg) ? '메시지를 복사했습니다. 카카오톡에 붙여 넣으세요.' : '복사에 실패했습니다. 메시지 칸을 길게 눌러 복사하세요.'));
   $('#shareCopyLink').addEventListener('click', async () => toast(await copyText(shareLink) ? '링크를 복사했습니다.' : '복사에 실패했습니다.'));
   $('#shareOpen').addEventListener('click', () => { window.open(shareLink, '_blank', 'noopener'); });
+  $('#shareQr').addEventListener('click', () => showQR(shareLink, `${plan.title} (${plan.no}차 지시)`));
+
+  // ── QR 코드 (오프라인 라이브러리, 외부 서비스 없음) ──
+  function showQR(link, caption) {
+    if (typeof qrcode !== 'function') { toast('QR 기능을 불러오지 못했습니다.'); return; }
+    let svg = null;
+    for (const level of ['M', 'L']) {
+      try {
+        const q = qrcode(0, level);
+        q.addData(link); q.make();
+        svg = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+        break;
+      } catch { /* 용량 초과 시 낮은 오류정정 단계로 재시도 */ }
+    }
+    if (!svg) { toast('배치 내용이 너무 길어 QR로 만들 수 없습니다. 링크로 공유하세요.', 4000); return; }
+    $('#qrBox').innerHTML = svg;
+    $('#qrCaption').textContent = caption || '';
+    openModal('#qrModal');
+  }
+  $('#qrClose').addEventListener('click', () => closeModal('#qrModal'));
+  $('#qrModal').addEventListener('click', (e) => { if (e.target.id === 'qrModal') closeModal('#qrModal'); });
+
+  // ── 템플릿 ──
+  const getTpls = () => { const t = load(LS.templates, []); return Array.isArray(t) ? t : []; };
+  function renderTpls() {
+    const list = getTpls();
+    $('#tplSave').disabled = plan.items.length === 0;
+    $('#tplList').innerHTML = list.length
+      ? list.map((t) => `
+        <li data-id="${esc(t.id)}">
+          <div class="main">
+            <div class="car">${esc(t.name)}</div>
+            <div class="sub">${t.items.length}대 · 저장 ${esc(fmtTime(t.savedAt))}</div>
+          </div>
+          <div class="acts">
+            <button type="button" class="btn" data-act="del">삭제</button>
+            <button type="button" class="btn primary" data-act="load">불러오기</button>
+          </div>
+        </li>`).join('')
+      : '<li class="empty">저장된 템플릿이 없습니다.</li>';
+  }
+  $('#btnTpl').addEventListener('click', () => {
+    $('#tplName').value = plan.title || '';
+    renderTpls();
+    openModal('#tplModal');
+  });
+  $('#tplClose').addEventListener('click', () => closeModal('#tplModal'));
+  $('#tplSave').addEventListener('click', () => {
+    const name = $('#tplName').value.trim();
+    if (!name) { toast('템플릿 이름을 입력하세요.'); $('#tplName').focus(); return; }
+    if (!plan.items.length) return;
+    const list = getTpls().filter((t) => t.name !== name);
+    list.unshift({
+      id: uid(), name, savedAt: Date.now(),
+      items: plan.items.map(({ car, lat, lng, m, time, desc, memo }) => ({ car, lat, lng, m, time, desc, memo })),
+    });
+    store(LS.templates, list.slice(0, MAX_TEMPLATES));
+    renderTpls();
+    toast(`"${name}" 템플릿을 저장했습니다.`);
+  });
+  $('#tplList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    const li = e.target.closest('li[data-id]');
+    if (!b || !li) return;
+    const list = getTpls();
+    const t = list.find((x) => x.id === li.dataset.id);
+    if (!t) return;
+    if (b.dataset.act === 'del') {
+      store(LS.templates, list.filter((x) => x.id !== t.id));
+      renderTpls();
+      toast(`"${t.name}" 템플릿을 삭제했습니다.`);
+      return;
+    }
+    commit(() => {
+      plan.items = t.items.map((x) => ({ ...x, id: uid() }));
+      if (!plan.title) plan.title = t.name;
+    });
+    closeModal('#tplModal');
+    if (plan.items.length) map.fitBounds(L.latLngBounds(plan.items.map((x) => [x.lat, x.lng])), { padding: [50, 50], maxZoom: 17 });
+    toast(`"${t.name}" 배치를 불러왔습니다. (되돌리기 가능)`, 3500);
+  });
 
   // ═════════ 직원: 배치 확인 ═════════
   let shown = null;        // 링크에서 연 배치
@@ -528,7 +617,11 @@
 
   function renderViewer() {
     $('#hdrTitle').textContent = shown.title || '순찰차 배치';
-    $('#hdrSub').textContent = `${shown.no}차 지시 · 발령 ${shown.at ? fmtTime(shown.at) : '-'} · ${shown.items.length}대`;
+    const exp = shown.valid && shown.at ? shown.at + shown.valid * 3600000 : 0;
+    $('#hdrSub').textContent = `${shown.no}차 지시 · 발령 ${shown.at ? fmtTime(shown.at) : '-'}${exp ? ` · ~${fmtTime(exp)}` : ''} · ${shown.items.length}대`;
+    const expired = exp && Date.now() > exp;
+    $('#expiredBanner').hidden = !expired;
+    if (expired) $('#expiredBanner').textContent = `⚠ 만료된 지시입니다 (${fmtTime(exp)} 만료). 최신 배치를 팀장에게 확인하세요.`;
     renderMarkersViewer();
     renderCarChips();
     renderCard();
@@ -620,10 +713,11 @@
     map.fitBounds(L.latLngBounds(shown.items.map((x) => [x.lat, x.lng])), { padding: [50, 50], maxZoom: 17 });
   }
   $('#btnShowAll').addEventListener('click', fitAll);
+  $('#btnViewerQr').addEventListener('click', () => showQR(location.href, `${shown.title} (${shown.no}차 지시)`));
 
   $('#btnEditCopy').addEventListener('click', () => {
     if (plan.items.length) store(LS.draftPrev, plan);
-    plan = { ...newPlan(shown.no + 1), title: shown.title, items: shown.items.map((x) => ({ ...x, id: uid() })), dirty: true, sharedNo: shown.no };
+    plan = { ...newPlan(shown.no + 1), title: shown.title, valid: shown.valid || DEFAULT_VALID_H, items: shown.items.map((x) => ({ ...x, id: uid() })), dirty: true, sharedNo: shown.no };
     undoStack = [];
     store(LS.draft, plan);
     window.history.replaceState(null, '', baseUrl());
@@ -636,6 +730,8 @@
     $('#setCars').value = cars.join('\n');
     $('#setNav').value = navApp;
     $('#setMyCar').textContent = load(LS.myCar, '') || '-';
+    $('#setTheme').value = theme;
+    renderInstall();
     openModal('#settingsModal');
   });
   $('#setCancel').addEventListener('click', () => closeModal('#settingsModal'));
@@ -649,7 +745,9 @@
     cars = list.filter((c) => (seen.has(norm(c)) ? false : seen.add(norm(c)))).slice(0, 60);
     if (!cars.length) cars = DEFAULT_CARS.slice();
     navApp = $('#setNav').value;
-    store(LS.cars, cars); store(LS.nav, navApp);
+    theme = $('#setTheme').value;
+    store(LS.cars, cars); store(LS.nav, navApp); store(LS.theme, theme);
+    applyTheme();
     closeModal('#settingsModal');
     if (mode === 'viewer') renderCard();
     toast('설정을 저장했습니다.');
@@ -715,6 +813,50 @@
       $('#pwOk').addEventListener('click', tryOpen);
       input.addEventListener('keydown', onKey);
     });
+  }
+
+  // ───────── 야간 모드 ─────────
+  let theme = load(LS.theme, 'auto');
+  const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const isNight = () => theme === 'night' || (theme === 'auto' && !!(darkMq && darkMq.matches));
+  function applyTheme() {
+    document.body.classList.toggle('night', isNight());
+    $('#btnNight').setAttribute('aria-pressed', String(isNight()));
+  }
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', applyTheme);
+  $('#btnNight').addEventListener('click', () => {
+    theme = isNight() ? 'day' : 'night';
+    store(LS.theme, theme);
+    applyTheme();
+    toast(theme === 'night' ? '야간 모드' : '주간 모드', 1200);
+  });
+  applyTheme();
+
+  // ───────── 홈 화면 설치 (PWA) ─────────
+  let installEvt = null;
+  const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('홈 화면에 설치되었습니다.'); });
+  function renderInstall() {
+    const box = $('#installBox');
+    if (standalone()) { box.innerHTML = '<p class="note install-ok">설치된 앱으로 실행 중입니다.</p>'; return; }
+    if (installEvt) {
+      box.innerHTML = '<button id="installBtn" class="btn primary block" type="button">홈 화면에 앱 설치</button>';
+      $('#installBtn').addEventListener('click', async () => {
+        installEvt.prompt();
+        try { await installEvt.userChoice; } catch { /* 취소 */ }
+        installEvt = null; renderInstall();
+      });
+      return;
+    }
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    box.innerHTML = `<p class="note">${ios
+      ? 'Safari 하단의 공유 버튼(□↑) → "홈 화면에 추가"를 누르세요.'
+      : '브라우저 메뉴(⋮) → "홈 화면에 추가" 또는 "앱 설치"를 누르세요. 카카오톡 안에서는 설치할 수 없으니 Chrome·삼성 인터넷으로 여세요.'}</p>`;
+  }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* 오프라인 기능만 비활성 */ }); });
   }
 
   window.addEventListener('hashchange', () => location.reload());

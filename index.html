@@ -7,6 +7,13 @@
 <meta name="theme-color" content="#0f2a4a">
 <meta name="format-detection" content="telephone=no">
 <title>순찰차 배치 지도</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="순찰배치">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,6 +25,9 @@
       <small id="hdrSub"></small>
     </div>
     <div class="top-actions">
+      <button id="btnNight" class="icon-btn" type="button" aria-label="야간 모드 전환" title="야간 모드">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg>
+      </button>
       <button id="btnLocate" class="icon-btn" type="button" aria-label="내 위치 보기" title="내 위치">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
       </button>
@@ -44,17 +54,20 @@
     <ul id="assignList" class="list"></ul>
     <div class="row">
       <button id="btnNew" class="btn" type="button">새로 작성</button>
+      <button id="btnTpl" class="btn" type="button">템플릿</button>
       <button id="btnShare" class="btn primary grow" type="button">공유 링크 만들기</button>
     </div>
   </section>
 
   <!-- 직원: 배치 확인 -->
   <section id="viewerPanel" class="panel" hidden>
+    <div id="expiredBanner" class="banner" hidden></div>
     <input id="carSearch" class="input" type="search" placeholder="내 순찰차 번호 검색 (예: 21)" autocomplete="off" enterkeyhint="search">
     <div id="carChips" class="chips"></div>
     <div id="carCard" hidden></div>
     <div class="row small">
       <button id="btnShowAll" class="btn ghost" type="button">전체 배치 보기</button>
+      <button id="btnViewerQr" class="btn ghost" type="button">QR</button>
       <button id="btnEditCopy" class="btn ghost" type="button">이 배치 수정·재지시</button>
     </div>
   </section>
@@ -94,6 +107,15 @@
       <input id="shareName" class="input" type="text" maxlength="40" placeholder="예: 12/6 ○○행사 배치">
       <label class="lbl" for="shareNo">지시 차수</label>
       <input id="shareNo" class="input narrow" type="number" min="1" max="999" inputmode="numeric">
+      <label class="lbl" for="shareValid">유효시간</label>
+      <select id="shareValid" class="input">
+        <option value="0">제한 없음</option>
+        <option value="2">2시간</option>
+        <option value="4">4시간</option>
+        <option value="8">8시간</option>
+        <option value="12" selected>12시간 (교대 근무 기준)</option>
+        <option value="24">24시간</option>
+      </select>
       <label class="check"><input id="sharePwOn" type="checkbox"> 비밀번호 잠금 <span class="opt">선택</span></label>
       <div id="sharePwBox" hidden>
         <input id="sharePw" class="input" type="text" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="off">
@@ -113,6 +135,7 @@
       <div class="row">
         <button id="shareCopy" class="btn" type="button">메시지 복사</button>
         <button id="shareCopyLink" class="btn" type="button">링크만 복사</button>
+        <button id="shareQr" class="btn" type="button">QR 코드</button>
         <button id="shareOpen" class="btn" type="button">직원 화면 확인</button>
       </div>
       <div class="row"><button id="shareClose" class="btn ghost grow" type="button">닫기</button></div>
@@ -143,6 +166,14 @@
       <option value="naver">네이버지도</option>
       <option value="tmap">티맵</option>
     </select>
+    <label class="lbl" for="setTheme">화면 모드</label>
+    <select id="setTheme" class="input">
+      <option value="auto">자동 (휴대폰 설정 따름)</option>
+      <option value="day">주간</option>
+      <option value="night">야간</option>
+    </select>
+    <label class="lbl">홈 화면에 설치</label>
+    <div id="installBox"></div>
     <label class="lbl">내 차량</label>
     <p class="note"><span id="setMyCar">-</span> <button id="setMyCarClear" class="btn ghost small-btn" type="button">기억 지우기</button></p>
     <div class="row">
@@ -153,10 +184,36 @@
   </div>
 </div>
 
+<!-- QR -->
+<div id="qrModal" class="modal" hidden>
+  <div class="sheet center" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+    <h2 id="qrTitle">QR 코드</h2>
+    <p id="qrCaption" class="note"></p>
+    <div id="qrBox"></div>
+    <p class="note">직원이 휴대폰 카메라로 스캔하면 배치 지도가 열립니다.</p>
+    <div class="row"><button id="qrClose" class="btn primary grow" type="button">닫기</button></div>
+  </div>
+</div>
+
+<!-- 템플릿 -->
+<div id="tplModal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+    <h2 id="tplTitle">배치 템플릿</h2>
+    <p class="note">자주 쓰는 배치(정기 행사, 등하교 등)를 저장해 두고 불러옵니다. 이 휴대폰에만 저장됩니다.</p>
+    <div class="row">
+      <input id="tplName" class="input" type="text" maxlength="30" placeholder="템플릿 이름 (예: ○○초 등교)">
+      <button id="tplSave" class="btn primary" type="button">현재 배치 저장</button>
+    </div>
+    <ul id="tplList" class="list"></ul>
+    <div class="row"><button id="tplClose" class="btn grow" type="button">닫기</button></div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <noscript>이 페이지는 자바스크립트가 필요합니다.</noscript>
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
