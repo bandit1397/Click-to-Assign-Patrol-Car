@@ -1,0 +1,724 @@
+/* 순찰차 배치 지도 — 1단계
+ * 무료·API 키 없음·서버 없음. 배치 데이터는 링크의 # 뒤에만 담긴다.
+ */
+'use strict';
+(() => {
+  // ───────── 설정값 ─────────
+  const MISSIONS = [
+    { name: '거점근무', color: '#1d4ed8' },
+    { name: '교통관리', color: '#d97706' },
+    { name: '순찰', color: '#059669' },
+    { name: '대기', color: '#6b7280' },
+    { name: '기타', color: '#7c3aed' },
+  ];
+  const SELECTED_COLOR = '#dc2626';
+  const MIN_PLACE_ZOOM = 16;      // 이보다 넓게 보면 배치 불가 (오지정 방지)
+  const GPS_WARN_M = 30;          // GPS 오차 경고 기준
+  const DEFAULT_CARS = ['순찰21', '순찰22', '순찰23', '순찰24', '순찰25'];
+  const DEFAULT_VIEW = { lat: 37.5665, lng: 126.9780, z: 15 };
+  const LS = {
+    cars: 'pcm.cars', nav: 'pcm.nav', myCar: 'pcm.myCar',
+    draft: 'pcm.draft', draftPrev: 'pcm.draftPrev', view: 'pcm.view',
+  };
+
+  // ───────── 유틸 ─────────
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } };
+  const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtTime = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)}km`);
+  const mission = (i) => MISSIONS[i] || MISSIONS[0];
+
+  function haversine(a, b) {
+    const R = 6371000, rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  let toastTimer = null;
+  function toast(msg, ms = 2800) {
+    const t = $('#toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  }
+
+  const openModal = (id) => { $(id).hidden = false; };
+  const closeModal = (id) => { $(id).hidden = true; };
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['#assignModal', '#shareModal', '#settingsModal'].forEach(closeModal);
+  });
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* 대체 방식 */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove(); return ok;
+  }
+
+  // ───────── 링크 인코딩 (형식 버전 1) ─────────
+  // #1p<base64url(JSON)>  : 일반
+  // #1e<base64url(salt16|iv12|AES-GCM 암호문)> : 비밀번호 잠금
+  const b64u = {
+    enc(bytes) {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    },
+    dec(str) {
+      let s = str.replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      const bin = atob(s); const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    },
+  };
+
+  function compact(p) {
+    return {
+      t: p.title || '', n: p.no || 1, a: Math.round((p.at || Date.now()) / 60000),
+      c: p.items.map((i) => {
+        const r = [i.car, Math.round(i.lat * 1e5), Math.round(i.lng * 1e5), i.m || 0, i.time || '', i.desc || '', i.memo || ''];
+        while (r.length > 4 && r[r.length - 1] === '') r.pop();
+        return r;
+      }),
+    };
+  }
+
+  // 링크는 외부에서 온 데이터이므로 형식을 엄격히 검사한다.
+  function expand(o) {
+    if (!o || typeof o !== 'object' || !Array.isArray(o.c)) throw new Error('형식 오류');
+    const str = (v, n) => String(v ?? '').slice(0, n);
+    const items = o.c.slice(0, 200).map((r) => {
+      if (!Array.isArray(r)) throw new Error('형식 오류');
+      const lat = Number(r[1]) / 1e5, lng = Number(r[2]) / 1e5;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('좌표 오류');
+      const m = Number(r[3]);
+      return {
+        id: uid(), car: str(r[0], 20), lat, lng,
+        m: Number.isInteger(m) && m >= 0 && m < MISSIONS.length ? m : 0,
+        time: str(r[4], 30), desc: str(r[5], 80), memo: str(r[6], 200),
+      };
+    });
+    const no = Number(o.n);
+    return {
+      title: str(o.t, 40), no: Number.isInteger(no) && no > 0 ? no : 1,
+      at: Number.isFinite(Number(o.a)) ? Number(o.a) * 60000 : 0, items,
+    };
+  }
+
+  async function deriveKey(pw, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function encodePlan(p, pw) {
+    const bytes = new TextEncoder().encode(JSON.stringify(compact(p)));
+    if (!pw) return '1p' + b64u.enc(bytes);
+    if (!window.crypto || !crypto.subtle) throw new Error('이 브라우저(또는 https가 아닌 주소)에서는 비밀번호 잠금을 사용할 수 없습니다.');
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pw, salt);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+    const all = new Uint8Array(28 + ct.length);
+    all.set(salt, 0); all.set(iv, 16); all.set(ct, 28);
+    return '1e' + b64u.enc(all);
+  }
+
+  async function decodePlan(h, pw) {
+    const kind = h.slice(0, 2), body = h.slice(2);
+    let bytes = b64u.dec(body);
+    if (kind === '1e') {
+      if (!window.crypto || !crypto.subtle) throw new Error('이 브라우저에서는 잠긴 지시를 열 수 없습니다.');
+      const key = await deriveKey(pw, bytes.subarray(0, 16));
+      bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(16, 28) }, key, bytes.subarray(28)));
+    } else if (kind !== '1p') {
+      throw new Error('지원하지 않는 링크 형식');
+    }
+    return expand(JSON.parse(new TextDecoder().decode(bytes)));
+  }
+
+  const baseUrl = () => location.href.split('#')[0];
+
+  // ───────── 길안내 (앱 링크, API 키 불필요) ─────────
+  const NAV = {
+    kakao: { label: '카카오맵', cls: 'kakao',
+      url: (i) => `https://map.kakao.com/link/to/${encodeURIComponent(navName(i))},${i.lat},${i.lng}` },
+    naver: { label: '네이버지도', cls: '',
+      url: (i) => `nmap://route/car?dlat=${i.lat}&dlng=${i.lng}&dname=${encodeURIComponent(navName(i))}&appname=${encodeURIComponent(location.hostname || 'patrol.map')}` },
+    tmap: { label: '티맵', cls: '',
+      // 티맵은 공식 문서가 없어 두 가지 매개변수 형식을 함께 넘긴다.
+      url: (i) => {
+        const n = encodeURIComponent(navName(i));
+        return `tmap://route?rGoName=${n}&rGoX=${i.lng}&rGoY=${i.lat}&goalname=${n}&goalx=${i.lng}&goaly=${i.lat}`;
+      } },
+  };
+  const navName = (i) => `${i.car} 배치지점`.replace(/[,/]/g, ' ');
+
+  function startNav(app, item) {
+    const url = NAV[app].url(item);
+    if (url.startsWith('https:')) {
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) location.href = url;
+      return;
+    }
+    location.href = url;
+    setTimeout(() => {
+      if (document.visibilityState === 'visible') toast(`${NAV[app].label} 앱이 열리지 않으면 설치 여부를 확인하세요.`, 4000);
+    }, 1800);
+  }
+
+  // ───────── 지도 ─────────
+  const view = load(LS.view, DEFAULT_VIEW);
+  const map = L.map('map', { zoomControl: false, tap: true }).setView([view.lat, view.lng], view.z);
+  L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
+  L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
+  const markerLayer = L.layerGroup().addTo(map);
+
+  // 하단 패널 높이가 바뀌면 지도 크기 재계산
+  if ('ResizeObserver' in window) new ResizeObserver(() => map.invalidateSize()).observe($('#map'));
+
+  map.on('moveend', () => {
+    const c = map.getCenter();
+    store(LS.view, { lat: c.lat, lng: c.lng, z: map.getZoom() });
+  });
+  map.on('zoomend', updateZoomGuard);
+
+  function pinIcon(item, state) {
+    const color = state === 'selected' ? SELECTED_COLOR : mission(item.m).color;
+    return L.divIcon({
+      className: 'pin-wrap', iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="pin-dot"></div><div class="pin ${state}" style="--c:${color}">${esc(item.car)}</div>`,
+    });
+  }
+
+  // ───────── 내 위치 (GPS) ─────────
+  let me = null, meDot = null, meCircle = null, watchId = null;
+  const geoErr = (e) => ({
+    1: '위치 권한이 거부되었습니다. 브라우저 설정에서 위치 권한을 허용하세요. (카카오톡에서 열었다면 "다른 브라우저로 열기")',
+    2: '현재 위치를 확인할 수 없습니다.',
+    3: '위치 확인 시간이 초과되었습니다. 잠시 후 다시 시도하세요.',
+  }[e && e.code] || '위치 확인에 실패했습니다.');
+
+  function drawMe() {
+    if (!me) return;
+    const ll = [me.lat, me.lng];
+    if (!meDot) {
+      meCircle = L.circle(ll, { radius: me.acc, color: '#2563eb', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+      meDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(map);
+    } else {
+      meDot.setLatLng(ll); meCircle.setLatLng(ll); meCircle.setRadius(me.acc);
+    }
+  }
+
+  function startWatch(onFix) {
+    if (!('geolocation' in navigator)) { toast('이 브라우저는 위치 기능을 지원하지 않습니다.'); return; }
+    if (me && onFix) onFix(me);
+    if (watchId != null) return;
+    let pending = me ? null : onFix;
+    watchId = navigator.geolocation.watchPosition((p) => {
+      me = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      drawMe();
+      if (pending) { pending(me); pending = null; }
+      if (mode === 'viewer') renderCard();
+    }, (e) => {
+      toast(geoErr(e), 5000);
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+
+  function getFix() {
+    return new Promise((res, rej) => {
+      if (!('geolocation' in navigator)) { rej(new Error('nogeo')); return; }
+      navigator.geolocation.getCurrentPosition(
+        (p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+        rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+  }
+
+  $('#btnLocate').addEventListener('click', () => {
+    toast('내 위치 확인 중…', 1500);
+    startWatch((m) => map.setView([m.lat, m.lng], Math.max(map.getZoom(), 17)));
+  });
+
+  // ───────── 공통 상태 ─────────
+  let mode = 'editor';
+  let cars = load(LS.cars, DEFAULT_CARS);
+  let navApp = load(LS.nav, 'kakao');
+  if (!NAV[navApp]) navApp = 'kakao';
+
+  // ═════════ 팀장: 배치 작성 ═════════
+  const newPlan = (no = 1) => ({ title: '', no, at: 0, items: [], dirty: false, sharedNo: 0 });
+  let plan = load(LS.draft, null);
+  if (!plan || !Array.isArray(plan.items)) plan = newPlan();
+  let undoStack = [];
+  let tapMode = false;
+
+  function commit(mutate) {
+    undoStack.push(JSON.stringify(plan));
+    if (undoStack.length > 50) undoStack.shift();
+    mutate();
+    plan.dirty = true;
+    store(LS.draft, plan);
+    renderEditor();
+  }
+
+  function updateZoomGuard() {
+    if (mode !== 'editor') return;
+    const low = map.getZoom() < MIN_PLACE_ZOOM;
+    $('#zoomHint').hidden = !low;
+    $('#btnPlaceCenter').textContent = low ? '🔍 확대하여 배치 준비' : '＋ 십자선 위치에 배치';
+  }
+
+  function renderEditor() {
+    $('#hdrTitle').textContent = plan.title || '순찰차 배치 작성';
+    $('#hdrSub').textContent = `${plan.no}차 지시 작성 중 · ${plan.items.length}대 배치`;
+    $("#btnUndo").disabled = undoStack.length === 0;
+    $('#btnShare').disabled = plan.items.length === 0;
+
+    markerLayer.clearLayers();
+    plan.items.forEach((it) => {
+      const mk = L.marker([it.lat, it.lng], { icon: pinIcon(it, 'normal'), draggable: true, autoPan: true, keyboard: false });
+      mk.on('click', () => openAssign({ item: it }));
+      mk.on('dragend', () => {
+        const ll = mk.getLatLng();
+        commit(() => { const t = plan.items.find((x) => x.id === it.id); if (t) { t.lat = ll.lat; t.lng = ll.lng; } });
+        toast(`${it.car} 위치를 옮겼습니다.`);
+      });
+      mk.addTo(markerLayer);
+    });
+
+    const ul = $('#assignList');
+    if (!plan.items.length) {
+      ul.innerHTML = '<li class="empty">지도를 움직여 십자선을 배치 지점에 맞춘 뒤 위 버튼을 누르세요.</li>';
+      return;
+    }
+    const sorted = [...plan.items].sort((a, b) => a.car.localeCompare(b.car, 'ko', { numeric: true }));
+    ul.innerHTML = sorted.map((it) => `
+      <li data-id="${esc(it.id)}">
+        <span class="sw" style="background:${mission(it.m).color}"></span>
+        <div class="main">
+          <div class="car">${esc(it.car)} <span class="opt">${esc(mission(it.m).name)}${it.time ? ' · ' + esc(it.time) : ''}</span></div>
+          <div class="sub">${esc(it.desc || it.memo || `${it.lat.toFixed(5)}, ${it.lng.toFixed(5)}`)}</div>
+        </div>
+        <span class="edit">수정</span>
+      </li>`).join('');
+  }
+
+  $('#assignList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    const it = plan.items.find((x) => x.id === li.dataset.id);
+    if (!it) return;
+    map.setView([it.lat, it.lng], Math.max(map.getZoom(), 17));
+    if (e.target.closest('.edit')) openAssign({ item: it });
+  });
+
+  $('#btnPlaceCenter').addEventListener('click', () => {
+    if (map.getZoom() < MIN_PLACE_ZOOM) { map.setZoom(17); return; }
+    const c = map.getCenter();
+    openAssign({ lat: c.lat, lng: c.lng });
+  });
+
+  $('#btnPlaceGps').addEventListener('click', async () => {
+    toast('현재 위치 확인 중… (정확도를 위해 실외에서 사용하세요)', 4000);
+    try {
+      const f = await getFix();
+      me = f; drawMe();
+      map.setView([f.lat, f.lng], Math.max(map.getZoom(), 18));
+      openAssign({ lat: f.lat, lng: f.lng, acc: f.acc });
+    } catch (e) { toast(geoErr(e), 5000); }
+  });
+
+  $('#btnTapMode').addEventListener('click', () => {
+    tapMode = !tapMode;
+    const b = $('#btnTapMode');
+    b.setAttribute('aria-pressed', String(tapMode));
+    b.textContent = `지도 탭 배치: ${tapMode ? '켬' : '끔'}`;
+    toast(tapMode ? '지도를 누르면 그 자리에 배치합니다. 배치 후 마커를 끌어 조정할 수 있습니다.' : '지도 탭 배치를 껐습니다.');
+  });
+
+  map.on('click', (e) => {
+    if (mode !== 'editor' || !tapMode) return;
+    if (map.getZoom() < MIN_PLACE_ZOOM) { toast('지도를 더 확대한 뒤 배치하세요.'); return; }
+    openAssign({ lat: e.latlng.lat, lng: e.latlng.lng });
+  });
+
+  $('#btnUndo').addEventListener('click', () => {
+    const prev = undoStack.pop();
+    if (!prev) return;
+    plan = JSON.parse(prev);
+    store(LS.draft, plan);
+    renderEditor();
+    toast('되돌렸습니다.');
+  });
+
+  $('#btnNew').addEventListener('click', () => {
+    if (!plan.items.length && !plan.title) return;
+    const nextNo = plan.sharedNo ? plan.sharedNo + 1 : plan.no;
+    commit(() => { plan = newPlan(nextNo); });
+    toast('새로 작성합니다. 실수였다면 "되돌리기"를 누르세요.', 3500);
+  });
+
+  // ── 배치 입력 창 ──
+  let assignCtx = null;
+
+  function openAssign(ctx) {
+    const it = ctx.item || null;
+    assignCtx = { id: it ? it.id : null, lat: it ? it.lat : ctx.lat, lng: it ? it.lng : ctx.lng, m: it ? it.m : 0 };
+    $('#assignTitle').textContent = it ? `${it.car} 배치 수정` : '순찰차 배치';
+    $('#assignCar').value = it ? it.car : '';
+    $('#assignTime').value = it ? it.time : '';
+    $('#assignDesc').value = it ? it.desc : '';
+    $('#assignMemo').value = it ? it.memo : '';
+    $('#assignDelete').hidden = !it;
+
+    const g = $('#assignGps');
+    if (ctx.acc != null) {
+      g.hidden = false;
+      g.className = ctx.acc > GPS_WARN_M ? 'warn' : 'note';
+      g.textContent = ctx.acc > GPS_WARN_M
+        ? `GPS 오차 약 ±${Math.round(ctx.acc)}m — 저장 후 마커를 끌어 정확한 지점으로 조정하세요.`
+        : `GPS 오차 약 ±${Math.round(ctx.acc)}m`;
+    } else g.hidden = true;
+
+    if (!it) {
+      // 아직 배치되지 않은 첫 차량을 미리 선택
+      const taken = new Set(plan.items.map((x) => norm(x.car)));
+      const free = cars.find((c) => !taken.has(norm(c)));
+      if (free) $('#assignCar').value = free;
+    }
+    renderAssignChips();
+    renderMissionChips();
+    openModal('#assignModal');
+  }
+
+  function renderAssignChips() {
+    const cur = norm($('#assignCar').value);
+    const taken = new Set(plan.items.filter((x) => x.id !== assignCtx.id).map((x) => norm(x.car)));
+    $('#assignCarChips').innerHTML = cars.map((c) =>
+      `<button type="button" class="chip${norm(c) === cur ? ' on' : ''}${taken.has(norm(c)) ? ' taken' : ''}" data-car="${esc(c)}">${esc(c)}</button>`).join('');
+    const dup = cur && taken.has(cur);
+    $('#assignDup').hidden = !dup;
+    if (dup) $('#assignDup').textContent = '이미 배치된 차량입니다. 저장하면 기존 배치를 이 위치로 옮깁니다.';
+  }
+
+  function renderMissionChips() {
+    $('#assignMission').innerHTML = MISSIONS.map((m, i) =>
+      `<button type="button" class="chip${i === assignCtx.m ? ' on' : ''}" data-m="${i}" style="${i === assignCtx.m ? `background:${m.color};border-color:${m.color}` : ''}">${esc(m.name)}</button>`).join('');
+  }
+
+  $('#assignCarChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-car]');
+    if (!b) return;
+    $('#assignCar').value = b.dataset.car;
+    renderAssignChips();
+  });
+  $('#assignCar').addEventListener('input', renderAssignChips);
+  $('#assignMission').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    assignCtx.m = Number(b.dataset.m);
+    renderMissionChips();
+  });
+  $('#assignCancel').addEventListener('click', () => closeModal('#assignModal'));
+  $('#assignModal').addEventListener('click', (e) => { if (e.target.id === 'assignModal') closeModal('#assignModal'); });
+
+  $('#assignSave').addEventListener('click', () => {
+    const car = $('#assignCar').value.trim().replace(/\s+/g, ' ');
+    if (!car) { toast('차량 번호를 선택하거나 입력하세요.'); $('#assignCar').focus(); return; }
+    const data = {
+      car, m: assignCtx.m,
+      time: $('#assignTime').value.trim(), desc: $('#assignDesc').value.trim(), memo: $('#assignMemo').value.trim(),
+    };
+    const ctx = assignCtx;
+    commit(() => {
+      // 같은 차량의 다른 배치는 제거(위치 이동으로 처리)
+      plan.items = plan.items.filter((x) => x.id === ctx.id || norm(x.car) !== norm(car));
+      const ex = plan.items.find((x) => x.id === ctx.id);
+      if (ex) Object.assign(ex, data);
+      else plan.items.push({ id: uid(), lat: ctx.lat, lng: ctx.lng, ...data });
+    });
+    closeModal('#assignModal');
+    toast(`${car} 배치 완료`);
+  });
+
+  $('#assignDelete').addEventListener('click', () => {
+    const id = assignCtx.id;
+    const it = plan.items.find((x) => x.id === id);
+    commit(() => { plan.items = plan.items.filter((x) => x.id !== id); });
+    closeModal('#assignModal');
+    toast(`${it ? it.car : ''} 배치를 삭제했습니다. (되돌리기 가능)`);
+  });
+
+  // ── 공유 ──
+  let shareLink = '', shareMsg = '';
+
+  $('#btnShare').addEventListener('click', () => {
+    if (!plan.items.length) return;
+    const d = new Date();
+    $('#shareName').value = plan.title || `${d.getMonth() + 1}/${d.getDate()} 순찰차 배치`;
+    $('#shareNo').value = plan.sharedNo && plan.dirty ? plan.sharedNo + 1 : plan.no;
+    $('#sharePwOn').checked = false; $('#sharePwBox').hidden = true; $('#sharePw').value = '';
+    $('#shareForm').hidden = false; $('#shareResult').hidden = true;
+    openModal('#shareModal');
+  });
+  $('#sharePwOn').addEventListener('change', (e) => {
+    $('#sharePwBox').hidden = !e.target.checked;
+    if (e.target.checked) $('#sharePw').focus();
+  });
+  $('#shareCancel').addEventListener('click', () => closeModal('#shareModal'));
+  $('#shareClose').addEventListener('click', () => closeModal('#shareModal'));
+
+  $('#shareMake').addEventListener('click', async () => {
+    const title = $('#shareName').value.trim() || '순찰차 배치';
+    const no = Math.max(1, Math.min(999, parseInt($('#shareNo').value, 10) || 1));
+    const pwOn = $('#sharePwOn').checked;
+    const pw = $('#sharePw').value;
+    if (pwOn && pw.length < 4) { toast('비밀번호를 4자 이상 입력하세요.'); $('#sharePw').focus(); return; }
+
+    plan.title = title; plan.no = no; plan.at = Date.now();
+    let hash;
+    try { hash = await encodePlan(plan, pwOn ? pw : ''); } catch (e) { toast(e.message, 5000); return; }
+    plan.dirty = false; plan.sharedNo = no;
+    store(LS.draft, plan);
+    renderEditor();
+
+    shareLink = `${baseUrl()}#${hash}`;
+    const lines = [`[순찰차 배치] ${title} (${no}차 지시)`, `발령 ${fmtTime(plan.at)} · ${plan.items.length}대`];
+    if (!pwOn) {
+      [...plan.items].sort((a, b) => a.car.localeCompare(b.car, 'ko', { numeric: true }))
+        .forEach((it) => lines.push(`- ${it.car} ${mission(it.m).name}${it.desc ? ' / ' + it.desc : ''}`));
+    } else {
+      lines.push('※ 잠긴 지시입니다. 비밀번호는 별도로 전달합니다.');
+    }
+    lines.push('', '링크를 열고 자기 차량 번호를 검색 → 길안내를 누르세요.', shareLink);
+    shareMsg = lines.join('\n');
+    $('#shareMsg').value = shareMsg;
+    $('#shareSend').hidden = !navigator.share;
+    $('#shareForm').hidden = true; $('#shareResult').hidden = false;
+  });
+
+  $('#shareSend').addEventListener('click', async () => {
+    try { await navigator.share({ text: shareMsg }); } catch (e) {
+      if (e && e.name !== 'AbortError') toast('공유 창을 열 수 없습니다. "메시지 복사"를 사용하세요.');
+    }
+  });
+  $('#shareCopy').addEventListener('click', async () => toast(await copyText(shareMsg) ? '메시지를 복사했습니다. 카카오톡에 붙여 넣으세요.' : '복사에 실패했습니다. 메시지 칸을 길게 눌러 복사하세요.'));
+  $('#shareCopyLink').addEventListener('click', async () => toast(await copyText(shareLink) ? '링크를 복사했습니다.' : '복사에 실패했습니다.'));
+  $('#shareOpen').addEventListener('click', () => { window.open(shareLink, '_blank', 'noopener'); });
+
+  // ═════════ 직원: 배치 확인 ═════════
+  let shown = null;        // 링크에서 연 배치
+  let selectedId = null;
+
+  function renderViewer() {
+    $('#hdrTitle').textContent = shown.title || '순찰차 배치';
+    $('#hdrSub').textContent = `${shown.no}차 지시 · 발령 ${shown.at ? fmtTime(shown.at) : '-'} · ${shown.items.length}대`;
+    renderMarkersViewer();
+    renderCarChips();
+    renderCard();
+  }
+
+  function renderMarkersViewer() {
+    markerLayer.clearLayers();
+    shown.items.forEach((it) => {
+      const state = !selectedId ? 'normal' : it.id === selectedId ? 'selected' : 'dim';
+      L.marker([it.lat, it.lng], { icon: pinIcon(it, state), keyboard: false, zIndexOffset: state === 'selected' ? 1000 : 0 })
+        .on('click', () => selectCar(it.id, true))
+        .addTo(markerLayer);
+    });
+  }
+
+  function renderCarChips() {
+    const q = norm($('#carSearch').value);
+    const list = [...shown.items]
+      .sort((a, b) => a.car.localeCompare(b.car, 'ko', { numeric: true }))
+      .filter((it) => !q || norm(it.car).includes(q));
+    $('#carChips').innerHTML = list.length
+      ? list.map((it) => `<button type="button" class="chip${it.id === selectedId ? ' on' : ''}" data-id="${esc(it.id)}">${esc(it.car)}</button>`).join('')
+      : '<span class="note">일치하는 차량이 없습니다.</span>';
+    return list;
+  }
+
+  function renderCard() {
+    const card = $('#carCard');
+    const it = shown && shown.items.find((x) => x.id === selectedId);
+    if (!it) { card.hidden = true; return; }
+    const ms = mission(it.m);
+    const dist = me ? `현재 위치에서 직선 ${fmtDist(haversine(me, it))}` + (me.acc > GPS_WARN_M ? ` (GPS 오차 ±${Math.round(me.acc)}m)` : '') : '내 위치 확인 중…';
+    const order = [navApp, ...Object.keys(NAV).filter((k) => k !== navApp)];
+    card.innerHTML = `
+      <div class="card-head">
+        <span class="car">${esc(it.car)}</span>
+        <span class="badge" style="background:${ms.color}">${esc(ms.name)}</span>
+        ${it.time ? `<span class="card-line">${esc(it.time)}</span>` : ''}
+      </div>
+      ${it.desc ? `<div class="card-line"><span class="k">위치</span>${esc(it.desc)}</div>` : ''}
+      ${it.memo ? `<div class="card-line"><span class="k">메모</span>${esc(it.memo)}</div>` : ''}
+      <div class="dist">${esc(dist)}</div>
+      <button type="button" class="btn block ${NAV[order[0]].cls || 'primary'}" data-nav="${order[0]}">${NAV[order[0]].label} 길안내 시작</button>
+      <div class="row">
+        ${order.slice(1).map((k) => `<button type="button" class="btn" data-nav="${k}">${NAV[k].label}</button>`).join('')}
+        <button type="button" class="btn" data-act="both">나와 함께 보기</button>
+      </div>`;
+    card.hidden = false;
+  }
+
+  function selectCar(id, fromMap) {
+    const it = shown.items.find((x) => x.id === id);
+    if (!it) return;
+    selectedId = id;
+    store(LS.myCar, it.car);
+    renderMarkersViewer();
+    renderCarChips();
+    renderCard();
+    if (!fromMap) map.setView([it.lat, it.lng], Math.max(map.getZoom(), 17));
+    startWatch(null);
+  }
+
+  $('#carChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]');
+    if (b) selectCar(b.dataset.id);
+  });
+  $('#carSearch').addEventListener('input', () => {
+    const list = renderCarChips();
+    if (list.length === 1 && $('#carSearch').value.trim()) selectCar(list[0].id);
+  });
+  $('#carSearch').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const list = renderCarChips();
+    if (list.length) { selectCar(list[0].id); e.target.blur(); } else toast('일치하는 차량이 없습니다.');
+  });
+  $('#carCard').addEventListener('click', (e) => {
+    const it = shown.items.find((x) => x.id === selectedId);
+    if (!it) return;
+    const nb = e.target.closest('[data-nav]');
+    if (nb) { startNav(nb.dataset.nav, it); return; }
+    if (e.target.closest('[data-act="both"]')) {
+      if (!me) { toast('내 위치 확인 중입니다. 잠시 후 다시 누르세요.'); startWatch(null); return; }
+      map.fitBounds(L.latLngBounds([[it.lat, it.lng], [me.lat, me.lng]]), { padding: [50, 50], maxZoom: 18 });
+    }
+  });
+
+  function fitAll() {
+    if (!shown.items.length) return;
+    map.fitBounds(L.latLngBounds(shown.items.map((x) => [x.lat, x.lng])), { padding: [50, 50], maxZoom: 17 });
+  }
+  $('#btnShowAll').addEventListener('click', fitAll);
+
+  $('#btnEditCopy').addEventListener('click', () => {
+    if (plan.items.length) store(LS.draftPrev, plan);
+    plan = { ...newPlan(shown.no + 1), title: shown.title, items: shown.items.map((x) => ({ ...x, id: uid() })), dirty: true, sharedNo: shown.no };
+    undoStack = [];
+    store(LS.draft, plan);
+    window.history.replaceState(null, '', baseUrl());
+    enterEditor();
+    toast(`이 배치를 불러왔습니다. 수정 후 ${plan.no}차 지시로 다시 공유하세요.`, 4000);
+  });
+
+  // ───────── 설정 ─────────
+  $('#btnSettings').addEventListener('click', () => {
+    $('#setCars').value = cars.join('\n');
+    $('#setNav').value = navApp;
+    $('#setMyCar').textContent = load(LS.myCar, '') || '-';
+    openModal('#settingsModal');
+  });
+  $('#setCancel').addEventListener('click', () => closeModal('#settingsModal'));
+  $('#setMyCarClear').addEventListener('click', () => {
+    localStorage.removeItem(LS.myCar);
+    $('#setMyCar').textContent = '-';
+  });
+  $('#setSave').addEventListener('click', () => {
+    const list = $('#setCars').value.split(/[\n,]+/).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    const seen = new Set();
+    cars = list.filter((c) => (seen.has(norm(c)) ? false : seen.add(norm(c)))).slice(0, 60);
+    if (!cars.length) cars = DEFAULT_CARS.slice();
+    navApp = $('#setNav').value;
+    store(LS.cars, cars); store(LS.nav, navApp);
+    closeModal('#settingsModal');
+    if (mode === 'viewer') renderCard();
+    toast('설정을 저장했습니다.');
+  });
+
+  // ───────── 화면 전환 ─────────
+  function enterEditor() {
+    mode = 'editor';
+    shown = null; selectedId = null;
+    $('#viewerPanel').hidden = true;
+    $('#editorPanel').hidden = false;
+    $('#crosshair').hidden = false;
+    renderEditor();
+    updateZoomGuard();
+  }
+
+  async function enterViewer(h) {
+    mode = 'viewer';
+    $('#editorPanel').hidden = true;
+    $('#crosshair').hidden = true;
+    $('#zoomHint').hidden = true;
+    $('#viewerPanel').hidden = false;
+    $('#hdrTitle').textContent = '배치 지시 여는 중…';
+    $('#hdrSub').textContent = '';
+
+    try {
+      if (h.startsWith('1e')) shown = await askPassword(h);
+      else shown = await decodePlan(h, '');
+    } catch (e) {
+      $('#hdrTitle').textContent = '링크를 열 수 없습니다';
+      $('#hdrSub').textContent = '링크가 잘렸거나 손상되었습니다. 팀장에게 다시 요청하세요.';
+      $('#viewerPanel').hidden = true;
+      return;
+    }
+
+    const my = norm(load(LS.myCar, ''));
+    const mine = my && shown.items.find((x) => norm(x.car) === my);
+    renderViewer();
+    if (mine) selectCar(mine.id);
+    else { fitAll(); setTimeout(() => $('#carSearch').focus(), 300); }
+  }
+
+  function askPassword(h) {
+    return new Promise((resolve) => {
+      openModal('#pwModal');
+      $('#pwErr').hidden = true;
+      const input = $('#pwInput');
+      input.value = ''; setTimeout(() => input.focus(), 100);
+      const tryOpen = async () => {
+        $('#pwOk').disabled = true;
+        try {
+          const p = await decodePlan(h, input.value);
+          closeModal('#pwModal');
+          $('#pwOk').removeEventListener('click', tryOpen);
+          input.removeEventListener('keydown', onKey);
+          resolve(p);
+        } catch {
+          $('#pwErr').hidden = false;
+          input.select();
+        } finally { $('#pwOk').disabled = false; }
+      };
+      const onKey = (e) => { if (e.key === 'Enter') tryOpen(); };
+      $('#pwOk').addEventListener('click', tryOpen);
+      input.addEventListener('keydown', onKey);
+    });
+  }
+
+  window.addEventListener('hashchange', () => location.reload());
+
+  const h = location.hash.slice(1);
+  if (h) enterViewer(h); else enterEditor();
+})();

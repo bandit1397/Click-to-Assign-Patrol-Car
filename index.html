@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f2a4a">
+<meta name="format-detection" content="telephone=no">
+<title>순찰차 배치 지도</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <strong id="hdrTitle">순찰차 배치</strong>
+      <small id="hdrSub"></small>
+    </div>
+    <div class="top-actions">
+      <button id="btnLocate" class="icon-btn" type="button" aria-label="내 위치 보기" title="내 위치">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" type="button" aria-label="설정" title="설정">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="mapWrap">
+    <div id="map" role="application" aria-label="배치 지도"></div>
+    <div id="crosshair" hidden aria-hidden="true"></div>
+    <div id="zoomHint" hidden>정확한 배치를 위해 지도를 더 확대하세요</div>
+  </div>
+
+  <!-- 팀장: 배치 작성 -->
+  <section id="editorPanel" class="panel" hidden>
+    <button id="btnPlaceCenter" class="btn primary block" type="button">＋ 십자선 위치에 배치</button>
+    <div class="row">
+      <button id="btnPlaceGps" class="btn" type="button">현재 위치에 배치</button>
+      <button id="btnTapMode" class="btn" type="button" aria-pressed="false">지도 탭 배치: 끔</button>
+      <button id="btnUndo" class="btn" type="button" disabled>되돌리기</button>
+    </div>
+    <ul id="assignList" class="list"></ul>
+    <div class="row">
+      <button id="btnNew" class="btn" type="button">새로 작성</button>
+      <button id="btnShare" class="btn primary grow" type="button">공유 링크 만들기</button>
+    </div>
+  </section>
+
+  <!-- 직원: 배치 확인 -->
+  <section id="viewerPanel" class="panel" hidden>
+    <input id="carSearch" class="input" type="search" placeholder="내 순찰차 번호 검색 (예: 21)" autocomplete="off" enterkeyhint="search">
+    <div id="carChips" class="chips"></div>
+    <div id="carCard" hidden></div>
+    <div class="row small">
+      <button id="btnShowAll" class="btn ghost" type="button">전체 배치 보기</button>
+      <button id="btnEditCopy" class="btn ghost" type="button">이 배치 수정·재지시</button>
+    </div>
+  </section>
+</div>
+
+<!-- 배치 입력 -->
+<div id="assignModal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="assignTitle">
+    <h2 id="assignTitle">순찰차 배치</h2>
+    <p id="assignGps" class="note" hidden></p>
+    <label class="lbl">차량 번호</label>
+    <div id="assignCarChips" class="chips wrap"></div>
+    <input id="assignCar" class="input" type="text" maxlength="20" placeholder="직접 입력 (예: 순찰21)" autocomplete="off">
+    <p id="assignDup" class="warn" hidden></p>
+    <label class="lbl">임무</label>
+    <div id="assignMission" class="chips wrap"></div>
+    <label class="lbl" for="assignTime">근무 시간 <span class="opt">선택</span></label>
+    <input id="assignTime" class="input" type="text" maxlength="30" placeholder="예: 14:00~16:00">
+    <label class="lbl" for="assignDesc">위치 설명 <span class="opt">선택</span></label>
+    <input id="assignDesc" class="input" type="text" maxlength="80" placeholder="예: ○○초 정문 앞 교차로 북측">
+    <label class="lbl" for="assignMemo">메모 <span class="opt">선택</span></label>
+    <textarea id="assignMemo" class="input" rows="2" maxlength="200" placeholder="특이사항"></textarea>
+    <div class="row">
+      <button id="assignDelete" class="btn danger" type="button" hidden>삭제</button>
+      <button id="assignCancel" class="btn" type="button">취소</button>
+      <button id="assignSave" class="btn primary grow" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 공유 -->
+<div id="shareModal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <h2 id="shareTitle">공유 링크 만들기</h2>
+    <div id="shareForm">
+      <label class="lbl" for="shareName">지시 제목</label>
+      <input id="shareName" class="input" type="text" maxlength="40" placeholder="예: 12/6 ○○행사 배치">
+      <label class="lbl" for="shareNo">지시 차수</label>
+      <input id="shareNo" class="input narrow" type="number" min="1" max="999" inputmode="numeric">
+      <label class="check"><input id="sharePwOn" type="checkbox"> 비밀번호 잠금 <span class="opt">선택</span></label>
+      <div id="sharePwBox" hidden>
+        <input id="sharePw" class="input" type="text" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="off">
+        <p class="note">비밀번호는 링크와 함께 보내지 말고 무전·구두로 따로 전달하세요. 잊으면 복구할 수 없습니다.</p>
+      </div>
+      <div class="row">
+        <button id="shareCancel" class="btn" type="button">취소</button>
+        <button id="shareMake" class="btn primary grow" type="button">링크 만들기</button>
+      </div>
+    </div>
+    <div id="shareResult" hidden>
+      <p class="note">아래 메시지를 카카오톡 단체방에 보내세요.</p>
+      <textarea id="shareMsg" class="input mono" rows="8" readonly></textarea>
+      <div class="row">
+        <button id="shareSend" class="btn primary grow" type="button">공유하기 (카카오톡 등)</button>
+      </div>
+      <div class="row">
+        <button id="shareCopy" class="btn" type="button">메시지 복사</button>
+        <button id="shareCopyLink" class="btn" type="button">링크만 복사</button>
+        <button id="shareOpen" class="btn" type="button">직원 화면 확인</button>
+      </div>
+      <div class="row"><button id="shareClose" class="btn ghost grow" type="button">닫기</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 비밀번호 입력 -->
+<div id="pwModal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+    <h2 id="pwTitle">잠긴 배치 지시</h2>
+    <p class="note">팀장에게 전달받은 비밀번호를 입력하세요.</p>
+    <input id="pwInput" class="input" type="text" autocomplete="off" enterkeyhint="go">
+    <p id="pwErr" class="warn" hidden>비밀번호가 올바르지 않습니다.</p>
+    <div class="row"><button id="pwOk" class="btn primary grow" type="button">열기</button></div>
+  </div>
+</div>
+
+<!-- 설정 -->
+<div id="settingsModal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <h2 id="setTitle">설정</h2>
+    <label class="lbl" for="setCars">지구대 차량 목록 <span class="opt">한 줄에 한 대</span></label>
+    <textarea id="setCars" class="input" rows="6"></textarea>
+    <label class="lbl" for="setNav">기본 길안내 앱</label>
+    <select id="setNav" class="input">
+      <option value="kakao">카카오맵</option>
+      <option value="naver">네이버지도</option>
+      <option value="tmap">티맵</option>
+    </select>
+    <label class="lbl">내 차량</label>
+    <p class="note"><span id="setMyCar">-</span> <button id="setMyCarClear" class="btn ghost small-btn" type="button">기억 지우기</button></p>
+    <div class="row">
+      <button id="setCancel" class="btn" type="button">취소</button>
+      <button id="setSave" class="btn primary grow" type="button">저장</button>
+    </div>
+    <p class="note fine">지도 © OpenStreetMap contributors · 배치 정보는 서버에 저장되지 않고 링크 안에만 담깁니다.</p>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<noscript>이 페이지는 자바스크립트가 필요합니다.</noscript>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
