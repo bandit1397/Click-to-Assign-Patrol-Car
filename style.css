@@ -258,3 +258,18 @@ body.night .leaflet-control-attribution a { color: #93c5fd; }
 .near-hint { font-size: 14px; font-weight: 700; color: #b45309; }
 body.night .near-hint { color: #fbbf24; }
 .help-link { display: grid; place-items: center; text-decoration: none; color: inherit; font-size: 16px; }
+
+/* 좁은 화면(소형 휴대폰): 버튼 글자 줄바꿈 방지, 지도 영역 확보 */
+@media (max-width: 400px) {
+  .row { gap: 6px; }
+  .row > .btn { font-size: 14px; padding: 8px 6px; white-space: nowrap; }
+  .panel { max-height: 44vh; }
+}
+
+/* 입력 창 안의 묶음도 세로 정렬 (라벨이 입력칸 옆으로 붙지 않도록) */
+.lbl { display: block; }
+#shareForm, #shareResult, #sharePwBox { display: flex; flex-direction: column; gap: 8px; }
+.row.wrap2 { flex-wrap: wrap; }
+.row.wrap2 > .btn { flex: 1 1 calc(50% - 8px); }
+body.night .dist { color: #93c5fd; }
+body.night .card-line .k { color: var(--muted); }

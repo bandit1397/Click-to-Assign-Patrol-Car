@@ -22,7 +22,7 @@
   nav.toc b { font-size:14px; }
   nav.toc ol { margin:6px 0 0; padding-left:22px; columns:2; column-gap:24px; font-size:15px; }
   nav.toc a { color:var(--blue); text-decoration:none; }
-  section { scroll-margin-top: 80px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:4px 16px 14px; margin-bottom:16px; }
+  section { scroll-margin-top: 96px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:4px 16px 14px; margin-bottom:16px; }
   h2 { font-size:20px; margin:16px 0 8px; padding-left:10px; border-left:5px solid var(--navy); }
   h3 { font-size:16.5px; margin:16px 0 6px; }
   p { margin:6px 0; }
@@ -54,14 +54,21 @@
   dl.faq dd::before { content:"A."; position:absolute; left:0; color:var(--green); font-weight:800; }
   footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:20px; }
   .print { border:0; background:#e8edf5; padding:9px 14px; border-radius:10px; font-weight:700; cursor:pointer; font-size:14px; }
-  @media (max-width:560px) { .quick { grid-template-columns:1fr; } nav.toc ol { columns:1; } }
+  .shots { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; margin:14px 0 10px; }
+  .shots figure { margin:0; width:min(46%, 230px); text-align:center; }
+  .shots img { width:100%; height:auto; display:block; border-radius:16px; border:1px solid #c9d3e1; box-shadow:0 4px 14px rgba(15,42,74,.14); background:#fff; }
+  .shots figcaption { font-size:13.5px; color:var(--muted); margin-top:6px; line-height:1.45; }
+  .shots figcaption b { color:#111827; }
+  @media (max-width:560px) { .quick { grid-template-columns:1fr; } nav.toc ol { columns:1; } header h1 { font-size:16px; } .back { padding:8px 10px; } }
   @media print {
     header { position:static; background:#fff; color:#000; border-bottom:2px solid #000; }
     .back, .print, nav.toc { display:none; }
     body { background:#fff; font-size:12pt; }
     section { border:0; padding:0; break-inside:auto; }
     h2 { break-after:avoid; }
-    .quick > div, table, .tip, .warn, .ok { break-inside:avoid; }
+    .quick > div, table, .tip, .warn, .ok, .shots figure { break-inside:avoid; }
+    .shots figure { width:170px; }
+    .shots img { box-shadow:none; }
   }
 </style>
 </head>
@@ -94,6 +101,7 @@
   <!-- 1 -->
   <section id="quick">
     <h2>1. 한눈에 보기</h2>
+    <p class="tip" style="margin-top:0"><b>📷</b>설명서의 화면 사진은 예시 데이터(서울시청 일대, 가상의 차량)로 찍은 실제 앱 화면입니다.</p>
     <p>팀장이 휴대폰으로 지도에 순찰차 배치 지점을 찍어 <b>링크 하나</b>로 보내면, 각 직원이 자기 차량 번호를 검색해 <b>길안내 → 정밀 안내 → 도착 보고</b>까지 진행합니다.</p>
     <div class="quick">
       <div>
@@ -140,14 +148,19 @@
   <section id="leader">
     <h2>3. 팀장: 배치 작성</h2>
     <h3>배치 지점 지정 — 3가지 방법</h3>
+    <div class="shots">
+      <figure><img src="images/manual/01-editor.jpg" alt="팀장 배치 작성 화면" width="375" height="667" loading="lazy"><figcaption><b>배치 작성 화면</b><br>가운데 빨간 십자선, 색으로 구분된 차량 마커, 하단 배치 목록</figcaption></figure>
+      <figure><img src="images/manual/02-assign.jpg" alt="배치 입력 창" width="375" height="667" loading="lazy"><figcaption><b>배치 입력 창</b><br>이미 배치된 차량은 ✓ 표시, 다음 차량이 자동 선택됨</figcaption></figure>
+    </div>
+
     <table>
       <tr><th>방법</th><th>사용법</th><th>언제</th></tr>
       <tr><td><b>십자선</b><br>(기본·권장)</td><td>지도를 움직여 화면 가운데 <b style="color:var(--red)">빨간 십자선</b>을 지점에 맞추고 <span class="ui primary">＋ 십자선 위치에 배치</span></td><td>정확한 지점 지정. 손가락에 가리지 않음</td></tr>
-      <tr><td><b>현재 위치</b></td><td><span class="ui">현재 위치에 배치</span> → 지금 서 있는 자리(GPS)</td><td>팀장이 현장에 서서 지시할 때</td></tr>
-      <tr><td><b>지도 탭</b></td><td><span class="ui">지도 탭 배치: 켬</span> 상태에서 지도를 누름</td><td>여러 대를 빠르게 대략 찍을 때</td></tr>
+      <tr><td><b>현재 위치</b></td><td><span class="ui">내 위치 배치</span> → 지금 서 있는 자리(GPS)</td><td>팀장이 현장에 서서 지시할 때</td></tr>
+      <tr><td><b>지도 탭</b></td><td><span class="ui">탭 배치: 켬</span> 상태에서 지도를 누름</td><td>여러 대를 빠르게 대략 찍을 때</td></tr>
     </table>
     <div class="warn"><b>⚠</b>지도를 너무 넓게 보고 있으면 배치되지 않습니다. "지도를 더 확대하세요" 안내가 나오면 확대하세요. (잘못된 지점 지정 방지)</div>
-    <div class="tip"><b>💡</b><b>지도 탭 배치 켬/끔 차이</b> — 끔(기본): 지도를 눌러도 아무 일 없음, 지도를 밀거나 확대하다 실수로 배치되지 않음. 켬: 누른 자리에 바로 배치 창이 열림(빠르지만 손끝 오차 수 m). 켬으로 대략 찍고 마커를 끌어 다듬는 방식을 권장합니다.</div>
+    <div class="tip"><b>💡</b><b>탭 배치 켬/끔 차이</b> — 끔(기본): 지도를 눌러도 아무 일 없음, 지도를 밀거나 확대하다 실수로 배치되지 않음. 켬: 누른 자리에 바로 배치 창이 열림(빠르지만 손끝 오차 수 m). 켬으로 대략 찍고 마커를 끌어 다듬는 방식을 권장합니다.</div>
     <h3>배치 정보 입력</h3>
     <table>
       <tr><th>항목</th><th>설명</th></tr>
@@ -170,6 +183,12 @@
   <!-- 4 -->
   <section id="share">
     <h2>4. 팀장: 공유하기</h2>
+    <div class="shots">
+      <figure><img src="images/manual/03-share-form.jpg" alt="공유 링크 만들기 창" width="375" height="667" loading="lazy"><figcaption><b>공유 설정</b><br>제목·차수·유효시간, 비밀번호 잠금(선택)</figcaption></figure>
+      <figure><img src="images/manual/04-share-result.jpg" alt="공유 메시지 화면" width="375" height="667" loading="lazy"><figcaption><b>보낼 메시지</b><br><span class="ui primary">공유하기</span>로 카카오톡 단체방 선택</figcaption></figure>
+      <figure><img src="images/manual/05-qr.jpg" alt="QR 코드 화면" width="375" height="667" loading="lazy"><figcaption><b>QR 코드</b><br>현장 브리핑 때 직원이 카메라로 스캔</figcaption></figure>
+    </div>
+
     <ol class="steps">
       <li><span class="ui primary">공유 링크 만들기</span></li>
       <li><b>지시 제목</b>(예: 12/6 ○○행사 배치)과 <b>지시 차수</b>(1차, 2차…) 확인</li>
@@ -210,6 +229,11 @@
   <!-- 6 -->
   <section id="staff">
     <h2>6. 직원: 내 차 찾기·길안내</h2>
+    <div class="shots">
+      <figure><img src="images/manual/06-viewer-all.jpg" alt="직원이 링크를 연 첫 화면" width="375" height="667" loading="lazy"><figcaption><b>링크를 연 첫 화면</b><br>전체 배치와 차량 번호 검색창</figcaption></figure>
+      <figure><img src="images/manual/07-viewer-card.jpg" alt="내 차량을 선택한 화면" width="375" height="667" loading="lazy"><figcaption><b>내 차량 선택</b><br>빨간 마커로 강조, 파란 점은 내 위치, 방향·거리 표시</figcaption></figure>
+    </div>
+
     <ol class="steps">
       <li>카카오톡에서 받은 링크를 엽니다. (잠긴 지시면 팀장에게 받은 비밀번호 입력)</li>
       <li>상단에서 <b>지시 제목·차수·발령 시각</b>을 확인합니다.</li>
@@ -224,6 +248,12 @@
   <!-- 7 -->
   <section id="guide">
     <h2>7. 직원: 정밀 안내·도착 보고</h2>
+    <div class="shots">
+      <figure><img src="images/manual/08-viewer-near.jpg" alt="목표 200m 이내 화면" width="375" height="667" loading="lazy"><figcaption><b>200m 이내 접근</b><br><span class="ui primary">🧭 정밀 안내</span> 버튼이 맨 위로</figcaption></figure>
+      <figure><img src="images/manual/09-guide.jpg" alt="정밀 안내 화면" width="375" height="667" loading="lazy"><figcaption><b>정밀 안내</b><br>휴대폰을 화살표가 위를 향하도록 돌리면 그쪽이 목표 방향</figcaption></figure>
+      <figure><img src="images/manual/10-guide-arrived.jpg" alt="도착 화면" width="375" height="667" loading="lazy"><figcaption><b>도착</b><br>초록색 ✓, <span class="ui primary">도착 보고 보내기</span></figcaption></figure>
+    </div>
+
     <p>내비게이션은 보통 "근처 도로"까지만 안내합니다. 마지막 수십 m는 <b>정밀 안내</b>로 정확한 지점을 찾습니다.</p>
     <ol class="steps">
       <li>목표 200m 이내가 되면 <span class="ui primary">🧭 정밀 안내</span> 버튼이 맨 위로 올라옵니다. 누르세요.</li>
@@ -266,6 +296,11 @@
   <!-- 9 -->
   <section id="settings">
     <h2>9. 설정 항목 (⚙)</h2>
+    <div class="shots">
+      <figure><img src="images/manual/11-settings.jpg" alt="설정 화면" width="375" height="667" loading="lazy"><figcaption><b>설정 화면</b><br>맨 위 📖 사용 설명서, 차량 목록, 길안내 앱, 시작 위치, 도착 반경</figcaption></figure>
+      <figure><img src="images/manual/12-night.jpg" alt="야간 모드 화면" width="375" height="667" loading="lazy"><figcaption><b>야간 모드</b><br>상단 🌙 버튼 — 화면과 지도를 어둡게</figcaption></figure>
+    </div>
+
     <table>
       <tr><th>항목</th><th>내용</th><th>기본값</th></tr>
       <tr><td>지구대 차량 목록</td><td>배치 시 선택할 차량 번호 (한 줄에 한 대)</td><td>순찰21~25</td></tr>

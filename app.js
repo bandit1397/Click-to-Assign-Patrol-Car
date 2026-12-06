@@ -375,7 +375,7 @@
     tapMode = !tapMode;
     const b = $('#btnTapMode');
     b.setAttribute('aria-pressed', String(tapMode));
-    b.textContent = `지도 탭 배치: ${tapMode ? '켬' : '끔'}`;
+    b.textContent = `탭 배치: ${tapMode ? '켬' : '끔'}`;
     toast(tapMode ? '지도를 누르면 그 자리에 배치합니다. 배치 후 마커를 끌어 조정할 수 있습니다.' : '지도 탭 배치를 껐습니다.');
   });
 
@@ -851,7 +851,7 @@
       <div class="dist">${esc(dist)}</div>
       ${near && !arrived ? `<div class="near-hint">목표 ${NEAR_M}m 이내 — 정밀 안내로 정확한 지점을 찾으세요.</div>` : ''}
       ${near ? guideBtn + navBtn : navBtn}
-      <div class="row">
+      <div class="row wrap2">
         ${order.slice(1).map((k) => `<button type="button" class="btn" data-nav="${k}">${NAV[k].label}</button>`).join('')}
         ${near ? '' : '<button type="button" class="btn" data-act="guide">🧭 정밀 안내</button>'}
         <button type="button" class="btn" data-act="both">나와 함께 보기</button>

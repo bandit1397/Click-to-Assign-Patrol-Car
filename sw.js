@@ -2,7 +2,7 @@
  * 앱 파일: 네트워크 우선(항상 최신), 통신 불가 시 저장본 사용
  * 지도 타일: 본 적 있는 타일만 저장(일괄 내려받기 없음, OSM 이용정책 준수), 7일 지나면 갱신
  */
-const APP_CACHE = 'pcm-app-v5';
+const APP_CACHE = 'pcm-app-v6';
 const TILE_CACHE = 'pcm-tiles-v1';
 const TILE_MAX = 3000;
 const TILE_MAX_AGE = 7 * 24 * 3600 * 1000;
@@ -15,7 +15,10 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' — 브라우저 HTTP 캐시를 건너뛰고 서버의 최신 파일을 저장
+  e.waitUntil(caches.open(APP_CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -61,7 +64,9 @@ async function tileFetch(req) {
 async function appFetch(req) {
   const c = await caches.open(APP_CACHE);
   try {
-    const res = await fetch(req);
+    // no-cache: 매번 서버에 변경 여부 확인(변경 없으면 304로 가볍게) → 업데이트 즉시 반영
+    // (탐색 요청은 RequestInit를 붙일 수 없어 주소로 새 요청을 만든다)
+    const res = await fetch(req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache' }) : new Request(req, { cache: 'no-cache' }));
     if (res.ok) c.put(req, res.clone());
     return res;
   } catch (err) {
