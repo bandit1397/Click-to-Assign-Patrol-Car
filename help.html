@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f2a4a">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<title>사용 설명서 · 순찰차 배치 지도</title>
+<style>
+  :root { --navy:#0f2a4a; --blue:#1d4ed8; --red:#dc2626; --green:#059669; --line:#d6dbe3; --muted:#5b6575; --bg:#f6f8fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+         color:#111827; background:var(--bg); line-height:1.65; -webkit-text-size-adjust:100%; }
+  header { background:var(--navy); color:#fff; padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 16px; position:sticky; top:0; z-index:5; }
+  header .bar { max-width:820px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  header h1 { margin:0; font-size:19px; }
+  header small { display:block; opacity:.8; font-size:12.5px; }
+  .back { color:#fff; text-decoration:none; background:#1b3d66; padding:9px 14px; border-radius:10px; font-weight:700; font-size:14px; white-space:nowrap; }
+  main { max-width:820px; margin:0 auto; padding:14px 16px calc(40px + env(safe-area-inset-bottom,0px)); }
+  nav.toc { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:6px 0 18px; }
+  nav.toc b { font-size:14px; }
+  nav.toc ol { margin:6px 0 0; padding-left:22px; columns:2; column-gap:24px; font-size:15px; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  section { scroll-margin-top: 80px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:4px 16px 14px; margin-bottom:16px; }
+  h2 { font-size:20px; margin:16px 0 8px; padding-left:10px; border-left:5px solid var(--navy); }
+  h3 { font-size:16.5px; margin:16px 0 6px; }
+  p { margin:6px 0; }
+  ol.steps { padding-left:0; list-style:none; counter-reset:s; margin:8px 0; }
+  ol.steps > li { counter-increment:s; position:relative; padding:6px 0 6px 40px; }
+  ol.steps > li::before { content:counter(s); position:absolute; left:0; top:6px; width:28px; height:28px; border-radius:50%;
+       background:var(--navy); color:#fff; font-weight:800; display:grid; place-items:center; font-size:14px; }
+  ul { padding-left:20px; margin:6px 0; }
+  li { margin:3px 0; }
+  .ui { display:inline-block; padding:1px 8px; border-radius:7px; background:#e8edf5; border:1px solid #c9d3e1; font-weight:700; font-size:.92em; white-space:nowrap; }
+  .ui.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .ui.kakao { background:#fee500; border-color:#e6cf00; color:#191919; }
+  .tip, .warn, .ok { border-radius:10px; padding:10px 12px; margin:10px 0; font-size:15px; }
+  .tip { background:#eef4ff; border:1px solid #c7d7fe; }
+  .warn { background:#fef2f2; border:1px solid #fecaca; }
+  .ok { background:#ecfdf5; border:1px solid #a7f3d0; }
+  .tip b:first-child, .warn b:first-child, .ok b:first-child { margin-right:4px; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; margin:8px 0; }
+  th, td { border:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+  th { background:#f1f4f8; white-space:nowrap; }
+  .quick { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0; }
+  .quick > div { border:2px solid var(--navy); border-radius:12px; padding:10px 12px; }
+  .quick h3 { margin-top:2px; }
+  .quick ol { padding-left:20px; margin:4px 0; font-size:15px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  dl.faq dt { font-weight:800; margin-top:12px; }
+  dl.faq dt::before { content:"Q. "; color:var(--blue); }
+  dl.faq dd { margin:4px 0 0; padding-left:22px; position:relative; }
+  dl.faq dd::before { content:"A."; position:absolute; left:0; color:var(--green); font-weight:800; }
+  footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:20px; }
+  .print { border:0; background:#e8edf5; padding:9px 14px; border-radius:10px; font-weight:700; cursor:pointer; font-size:14px; }
+  @media (max-width:560px) { .quick { grid-template-columns:1fr; } nav.toc ol { columns:1; } }
+  @media print {
+    header { position:static; background:#fff; color:#000; border-bottom:2px solid #000; }
+    .back, .print, nav.toc { display:none; }
+    body { background:#fff; font-size:12pt; }
+    section { border:0; padding:0; break-inside:auto; }
+    h2 { break-after:avoid; }
+    .quick > div, table, .tip, .warn, .ok { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div><h1>순찰차 배치 지도 · 사용 설명서</h1><small>팀장·순찰차 직원용</small></div>
+    <a class="back" href="./">← 앱으로</a>
+  </div>
+</header>
+
+<main>
+  <nav class="toc" aria-label="목차">
+    <b>목차</b>
+    <ol>
+      <li><a href="#quick">한눈에 보기</a></li>
+      <li><a href="#start">처음 설정 (1회)</a></li>
+      <li><a href="#leader">팀장: 배치 작성</a></li>
+      <li><a href="#share">팀장: 공유하기</a></li>
+      <li><a href="#change">팀장: 배치 변경·템플릿</a></li>
+      <li><a href="#staff">직원: 내 차 찾기·길안내</a></li>
+      <li><a href="#guide">직원: 정밀 안내·도착 보고</a></li>
+      <li><a href="#screen">화면 표시 읽는 법</a></li>
+      <li><a href="#settings">설정 항목</a></li>
+      <li><a href="#faq">문제 해결</a></li>
+      <li><a href="#security">보안 수칙</a></li>
+    </ol>
+  </nav>
+
+  <!-- 1 -->
+  <section id="quick">
+    <h2>1. 한눈에 보기</h2>
+    <p>팀장이 휴대폰으로 지도에 순찰차 배치 지점을 찍어 <b>링크 하나</b>로 보내면, 각 직원이 자기 차량 번호를 검색해 <b>길안내 → 정밀 안내 → 도착 보고</b>까지 진행합니다.</p>
+    <div class="quick">
+      <div>
+        <h3>👮 팀장</h3>
+        <ol>
+          <li>십자선을 지점에 맞추고 <span class="ui primary">＋ 십자선 위치에 배치</span></li>
+          <li>차량 번호·임무 선택 → <span class="ui primary">저장</span> (차량 수만큼 반복)</li>
+          <li><span class="ui primary">공유 링크 만들기</span> → 카카오톡 단체방에 전송</li>
+        </ol>
+      </div>
+      <div>
+        <h3>🚓 직원</h3>
+        <ol>
+          <li>받은 링크 열기 → 차량 번호 검색 (예: 21)</li>
+          <li><span class="ui kakao">카카오맵 길안내 시작</span></li>
+          <li>200m 이내에서 <span class="ui primary">🧭 정밀 안내</span> → 도착 시 <span class="ui primary">도착 보고 보내기</span></li>
+        </ol>
+      </div>
+    </div>
+    <div class="tip"><b>💡</b>무료·API 키 없음·서버 없음. 배치 정보는 링크 안에만 담기며 어떤 서버에도 저장되지 않습니다.</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="start">
+    <h2>2. 처음 설정 (1회)</h2>
+    <h3>앱 열기</h3>
+    <p>휴대폰 브라우저(Chrome, 삼성 인터넷, Safari)에서 앱 주소를 엽니다. 위치 권한을 물으면 <b>허용</b>을 누르세요.</p>
+    <h3>홈 화면에 설치 (권장)</h3>
+    <ul>
+      <li><b>안드로이드</b>: 오른쪽 위 ⚙ 설정 → <span class="ui primary">홈 화면에 앱 설치</span> (또는 브라우저 메뉴 ⋮ → "홈 화면에 추가")</li>
+      <li><b>아이폰</b>: Safari 하단 공유 버튼(□↑) → "홈 화면에 추가"</li>
+    </ul>
+    <p>설치하면 앱처럼 아이콘으로 실행되고, 통신이 불안정해도 앱 화면이 열립니다.</p>
+    <h3>팀장 기본 설정</h3>
+    <ol class="steps">
+      <li>⚙ 설정 → <b>지구대 차량 목록</b>에 실제 차량 번호를 한 줄에 하나씩 입력 (예: 순찰21)</li>
+      <li><b>지도 시작 위치</b>: 지도를 지구대로 옮긴 뒤 <span class="ui">지금 지도 화면으로 지정</span>, 또는 좌표 직접 입력 (예: 37.56650, 126.97800)</li>
+      <li><span class="ui primary">저장</span></li>
+    </ol>
+    <div class="tip"><b>💡</b>설정은 각 휴대폰에 따로 저장됩니다. 직원도 필요하면 기본 길안내 앱·도착 판정 반경을 자기 휴대폰에서 바꿀 수 있습니다.</div>
+  </section>
+
+  <!-- 3 -->
+  <section id="leader">
+    <h2>3. 팀장: 배치 작성</h2>
+    <h3>배치 지점 지정 — 3가지 방법</h3>
+    <table>
+      <tr><th>방법</th><th>사용법</th><th>언제</th></tr>
+      <tr><td><b>십자선</b><br>(기본·권장)</td><td>지도를 움직여 화면 가운데 <b style="color:var(--red)">빨간 십자선</b>을 지점에 맞추고 <span class="ui primary">＋ 십자선 위치에 배치</span></td><td>정확한 지점 지정. 손가락에 가리지 않음</td></tr>
+      <tr><td><b>현재 위치</b></td><td><span class="ui">현재 위치에 배치</span> → 지금 서 있는 자리(GPS)</td><td>팀장이 현장에 서서 지시할 때</td></tr>
+      <tr><td><b>지도 탭</b></td><td><span class="ui">지도 탭 배치: 켬</span> 상태에서 지도를 누름</td><td>여러 대를 빠르게 대략 찍을 때</td></tr>
+    </table>
+    <div class="warn"><b>⚠</b>지도를 너무 넓게 보고 있으면 배치되지 않습니다. "지도를 더 확대하세요" 안내가 나오면 확대하세요. (잘못된 지점 지정 방지)</div>
+    <div class="tip"><b>💡</b><b>지도 탭 배치 켬/끔 차이</b> — 끔(기본): 지도를 눌러도 아무 일 없음, 지도를 밀거나 확대하다 실수로 배치되지 않음. 켬: 누른 자리에 바로 배치 창이 열림(빠르지만 손끝 오차 수 m). 켬으로 대략 찍고 마커를 끌어 다듬는 방식을 권장합니다.</div>
+    <h3>배치 정보 입력</h3>
+    <table>
+      <tr><th>항목</th><th>설명</th></tr>
+      <tr><td>차량 번호</td><td>목록 버튼에서 선택하거나 직접 입력. 이미 배치된 차량은 ✓ 표시. 같은 차량을 다시 저장하면 <b>기존 배치가 새 위치로 이동</b>합니다.</td></tr>
+      <tr><td>임무</td><td><span class="sw" style="background:#1d4ed8"></span>거점근무 <span class="sw" style="background:#d97706"></span>교통관리 <span class="sw" style="background:#059669"></span>순찰 <span class="sw" style="background:#6b7280"></span>대기 <span class="sw" style="background:#7c3aed"></span>기타 — 마커 색으로 구분</td></tr>
+      <tr><td>근무 시간</td><td>선택. 예: 14:00~16:00</td></tr>
+      <tr><td>위치 설명</td><td>선택. 예: "○○초 정문 앞 교차로 북측" — <b>지도만으로 애매한 지점은 꼭 적으세요.</b></td></tr>
+      <tr><td>메모</td><td>선택. 특이사항</td></tr>
+    </table>
+    <h3>수정·이동·삭제</h3>
+    <ul>
+      <li><b>위치 미세 조정</b>: 마커를 길게 눌러 끌기</li>
+      <li><b>내용 수정·삭제</b>: 마커를 누르거나 하단 목록의 <span class="ui">수정</span></li>
+      <li><b>실수 취소</b>: <span class="ui">되돌리기</span> (최근 50회)</li>
+      <li><b>처음부터</b>: <span class="ui">새로 작성</span> (되돌리기 가능)</li>
+    </ul>
+    <p>작성 중인 내용은 자동 저장되어 앱을 닫았다 열어도 남아 있습니다.</p>
+  </section>
+
+  <!-- 4 -->
+  <section id="share">
+    <h2>4. 팀장: 공유하기</h2>
+    <ol class="steps">
+      <li><span class="ui primary">공유 링크 만들기</span></li>
+      <li><b>지시 제목</b>(예: 12/6 ○○행사 배치)과 <b>지시 차수</b>(1차, 2차…) 확인</li>
+      <li><b>유효시간</b> 선택 (기본 12시간) — 지나면 직원 화면에 "만료된 지시" 경고</li>
+      <li>필요하면 <b>비밀번호 잠금</b> 체크 후 비밀번호 입력 (4자 이상)</li>
+      <li><span class="ui primary">링크 만들기</span> → <span class="ui primary">공유하기</span> → 카카오톡 단체방 선택</li>
+    </ol>
+    <table>
+      <tr><th>버튼</th><th>용도</th></tr>
+      <tr><td><span class="ui">메시지 복사</span></td><td>공유 창이 안 뜨는 경우, 복사 후 카톡에 붙여 넣기</td></tr>
+      <tr><td><span class="ui">링크만 복사</span></td><td>링크 주소만 필요할 때</td></tr>
+      <tr><td><span class="ui">QR 코드</span></td><td>현장 브리핑 때 화면을 보여 주고 직원이 카메라로 스캔</td></tr>
+      <tr><td><span class="ui">직원 화면 확인</span></td><td>보내기 전에 직원에게 보이는 화면 미리 확인</td></tr>
+    </table>
+    <div class="warn"><b>🔒</b><b>비밀번호는 링크와 같은 방에 보내지 마세요.</b> 무전·구두로 따로 전달합니다. 잠금을 켜면 카톡 메시지에도 차량 목록이 나오지 않습니다. 비밀번호를 잊으면 복구할 수 없으니 새 링크를 만드세요.</div>
+  </section>
+
+  <!-- 5 -->
+  <section id="change">
+    <h2>5. 팀장: 배치 변경·템플릿</h2>
+    <h3>배치를 바꿀 때</h3>
+    <p>배치 정보는 링크 안에 들어 있으므로, 바꾸면 <b>새 링크를 다시 보내야</b> 합니다.</p>
+    <ol class="steps">
+      <li>보냈던 링크를 열고 <span class="ui">이 배치 수정·재지시</span> (차수가 자동으로 +1)</li>
+      <li>마커 이동·추가·삭제</li>
+      <li><span class="ui primary">공유 링크 만들기</span> → "<b>2차 지시</b>"로 재전송</li>
+    </ol>
+    <p>작성 화면에서 바로 수정해도 됩니다. 이미 공유한 뒤 수정하면 다음 공유 때 차수가 자동으로 올라갑니다.</p>
+    <div class="tip"><b>💡</b>직원이 이전 차수의 링크를 열면 "⚠ 이전 지시입니다" 경고가 표시됩니다. (그 휴대폰에서 더 최신 차수를 연 적이 있을 때)</div>
+    <h3>템플릿 (반복 배치)</h3>
+    <ul>
+      <li><b>저장</b>: <span class="ui">템플릿</span> → 이름 입력 (예: ○○초 등교) → <span class="ui primary">현재 배치 저장</span></li>
+      <li><b>불러오기</b>: <span class="ui">템플릿</span> → 원하는 항목의 <span class="ui primary">불러오기</span> (되돌리기 가능)</li>
+      <li>최대 30개, 팀장 휴대폰에만 저장됩니다.</li>
+    </ul>
+  </section>
+
+  <!-- 6 -->
+  <section id="staff">
+    <h2>6. 직원: 내 차 찾기·길안내</h2>
+    <ol class="steps">
+      <li>카카오톡에서 받은 링크를 엽니다. (잠긴 지시면 팀장에게 받은 비밀번호 입력)</li>
+      <li>상단에서 <b>지시 제목·차수·발령 시각</b>을 확인합니다.</li>
+      <li>검색창에 <b>차량 번호</b> 입력 — "21"만 입력해도 됩니다. 아래 차량 버튼을 눌러도 됩니다.</li>
+      <li>내 차량이 <b style="color:var(--red)">빨간 마커</b>로 강조되고 현재 위치에서의 방향·거리가 표시됩니다.</li>
+      <li><span class="ui kakao">카카오맵 길안내 시작</span> → 카카오맵에서 안내 시작 (네이버지도·티맵 버튼도 있음)</li>
+    </ol>
+    <div class="ok"><b>✓</b>한 번 선택한 차량은 기억되어, 다음 링크부터는 열자마자 내 차량이 바로 표시됩니다. (바꾸려면 다른 차량을 선택하거나 ⚙ 설정 → 내 차량 "기억 지우기")</div>
+    <p><span class="ui">나와 함께 보기</span>: 내 위치와 배치 지점을 한 화면에 / <span class="ui">전체 배치 보기</span>: 모든 차량 배치 확인</p>
+  </section>
+
+  <!-- 7 -->
+  <section id="guide">
+    <h2>7. 직원: 정밀 안내·도착 보고</h2>
+    <p>내비게이션은 보통 "근처 도로"까지만 안내합니다. 마지막 수십 m는 <b>정밀 안내</b>로 정확한 지점을 찾습니다.</p>
+    <ol class="steps">
+      <li>목표 200m 이내가 되면 <span class="ui primary">🧭 정밀 안내</span> 버튼이 맨 위로 올라옵니다. 누르세요.</li>
+      <li><b>노란 화살표</b> 방향으로 이동합니다. 화면에 남은 거리(m)와 방향(예: 북동쪽)이 표시됩니다.</li>
+      <li>도착 반경(기본 30m) 안에 들어오면 화면이 <b style="color:var(--green)">초록색 ✓</b>로 바뀌고 진동이 울립니다.</li>
+      <li><span class="ui primary">도착 보고 보내기</span> → 카카오톡 단체방 선택 → 전송</li>
+    </ol>
+    <p><b>도착 보고 문구 예시</b></p>
+    <pre style="background:#f1f4f8;border-radius:10px;padding:10px 12px;font-size:14px;white-space:pre-wrap;margin:6px 0">[도착 보고] 순찰21 · 15:33
+지시: 12/6 ○○행사 배치 (3차)
+배치: 시청 정문
+배치 지점 도착 (지점과 8m, GPS ±5m)</pre>
+    <p>도착 전에 누르면 "현재 위치 보고"(남은 방향·거리)가 보내집니다.</p>
+    <h3>화살표 방향의 기준</h3>
+    <table>
+      <tr><th>상황</th><th>기준</th><th>참고</th></tr>
+      <tr><td>차량 이동 중 (시속 약 11km 이상)</td><td>GPS 진행방향</td><td>가장 안정적</td></tr>
+      <tr><td>정지·도보</td><td>휴대폰 나침반</td><td>차량 안에서는 쇠붙이 때문에 틀어질 수 있음 — 내려서 확인</td></tr>
+      <tr><td>나침반 없음</td><td>북쪽 기준</td><td>빨간 <b>N</b>이 위쪽이 되도록 휴대폰을 북쪽으로 향함</td></tr>
+    </table>
+    <div class="tip"><b>💡</b>아이폰은 정밀 안내를 처음 열 때 <b>"동작 및 방향" 접근 허용</b>을 눌러야 나침반이 동작합니다. 안내 화면이 열려 있는 동안은 화면이 꺼지지 않습니다.</div>
+  </section>
+
+  <!-- 8 -->
+  <section id="screen">
+    <h2>8. 화면 표시 읽는 법</h2>
+    <table>
+      <tr><th>표시</th><th>의미</th></tr>
+      <tr><td><b style="color:var(--red)">빨간 마커(깜빡임)</b></td><td>내가 선택한 차량의 배치 지점</td></tr>
+      <tr><td>흐린 마커</td><td>다른 차량 배치 지점</td></tr>
+      <tr><td>마커 아래 검은 점</td><td>정확한 배치 좌표</td></tr>
+      <tr><td><b style="color:#2563eb">파란 점 + 연한 원</b></td><td>내 현재 위치 + GPS 오차 범위</td></tr>
+      <tr><td>GPS ±25m</td><td>위치 오차. 30m를 넘으면 경고 (실외·하늘이 트인 곳에서 정확해짐)</td></tr>
+      <tr><td>⚠ 만료된 지시</td><td>유효시간이 지남 — 팀장에게 최신 배치 확인</td></tr>
+      <tr><td>⚠ 이전 지시입니다</td><td>더 최신 차수가 있음 — 최신 링크 사용</td></tr>
+      <tr><td>✓ 도착</td><td>배치 지점 도착 반경 안에 있음</td></tr>
+    </table>
+  </section>
+
+  <!-- 9 -->
+  <section id="settings">
+    <h2>9. 설정 항목 (⚙)</h2>
+    <table>
+      <tr><th>항목</th><th>내용</th><th>기본값</th></tr>
+      <tr><td>지구대 차량 목록</td><td>배치 시 선택할 차량 번호 (한 줄에 한 대)</td><td>순찰21~25</td></tr>
+      <tr><td>기본 길안내 앱</td><td>카카오맵 / 네이버지도 / 티맵</td><td>카카오맵</td></tr>
+      <tr><td>지도 시작 위치</td><td>앱을 열 때 처음 보이는 위치·확대 정도</td><td>마지막으로 본 위치</td></tr>
+      <tr><td>도착 판정 반경</td><td>10 / 20 / 30 / 50m (건물 밀집 지역은 50m 권장)</td><td>30m</td></tr>
+      <tr><td>화면 모드</td><td>자동 / 주간 / 야간 (상단 🌙 버튼으로도 전환)</td><td>자동</td></tr>
+      <tr><td>홈 화면에 설치</td><td>앱 아이콘 설치</td><td>-</td></tr>
+      <tr><td>내 차량</td><td>기억된 내 차량, "기억 지우기"</td><td>-</td></tr>
+    </table>
+  </section>
+
+  <!-- 10 -->
+  <section id="faq">
+    <h2>10. 문제 해결</h2>
+    <dl class="faq">
+      <dt>카카오톡에서 링크를 열었더니 내 위치가 안 나옵니다.</dt>
+      <dd>카카오톡 내부 브라우저에서 위치 권한이 막힐 수 있습니다. 화면 오른쪽 위(또는 아래) 메뉴 → <b>"다른 브라우저로 열기"</b>를 누르세요. 휴대폰 설정에서 브라우저의 위치 권한도 확인하세요.</dd>
+      <dt>"링크를 열 수 없습니다"가 나옵니다.</dt>
+      <dd>링크가 중간에 잘렸을 가능성이 큽니다. 메시지 전체를 다시 복사하거나 팀장에게 재전송을 요청하세요.</dd>
+      <dt>네이버지도·티맵 버튼을 눌러도 아무 일이 없습니다.</dt>
+      <dd>해당 앱이 설치되어 있어야 합니다. 설치되어 있지 않으면 카카오맵 버튼을 사용하세요. (카카오맵은 앱이 없어도 웹으로 열립니다)</dd>
+      <dt>정밀 안내 화살표가 엉뚱한 방향을 가리킵니다.</dt>
+      <dd>차량 안에서는 나침반이 틀어질 수 있습니다. 차량에서 내려 휴대폰을 8자로 몇 번 돌려(나침반 보정) 다시 확인하세요. 이동 중에는 GPS 진행방향을 사용하므로 서행하며 확인해도 됩니다.</dd>
+      <dt>도착했는데 "도착"으로 판정되지 않습니다.</dt>
+      <dd>건물 사이에서는 GPS 오차가 10~30m 생길 수 있습니다. 화면의 GPS 오차(±m)를 확인하고, 필요하면 ⚙ 설정에서 도착 판정 반경을 50m로 늘리세요.</dd>
+      <dt>비밀번호를 잊었습니다.</dt>
+      <dd>복구할 수 없습니다. 팀장이 새 링크를 만들어 다시 보내야 합니다.</dd>
+      <dt>새 기능이 보이지 않습니다.</dt>
+      <dd>앱을 완전히 닫았다 다시 열거나, 브라우저에서 새로고침하세요.</dd>
+      <dt>통신이 끊기면 사용할 수 없나요?</dt>
+      <dd>한 번 연 앱은 통신 없이도 열리고, 최근에 본 지도는 저장되어 표시됩니다. 처음 보는 지역의 지도와 카카오맵 길안내는 통신이 필요합니다.</dd>
+    </dl>
+  </section>
+
+  <!-- 11 -->
+  <section id="security">
+    <h2>11. 보안 수칙</h2>
+    <ul>
+      <li>배치 정보는 <b>링크 안에만</b> 있으며 서버에 저장되지 않습니다. 대신 <b>링크를 가진 사람은 누구나 배치를 볼 수 있습니다.</b></li>
+      <li>링크는 <b>내부 단체방에만</b> 공유하고 외부로 전달하지 마세요.</li>
+      <li>민감한 배치는 <b>비밀번호 잠금</b>을 사용하고, 비밀번호는 별도 경로(무전·구두)로 전달하세요.</li>
+      <li>유효시간을 설정해 지난 지시가 계속 쓰이지 않게 하세요.</li>
+      <li>사용 전 <b>소속 기관의 보안 규정</b>(외부 메신저·웹 서비스 사용 기준)을 확인하세요.</li>
+    </ul>
+  </section>
+
+  <p style="text-align:center"><button class="print" type="button" onclick="window.print()">🖨 인쇄 / PDF로 저장</button></p>
+  <footer>지도 © OpenStreetMap contributors · 지도 엔진 Leaflet</footer>
+</main>
+</body>
+</html>

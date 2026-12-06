@@ -2,13 +2,13 @@
  * 앱 파일: 네트워크 우선(항상 최신), 통신 불가 시 저장본 사용
  * 지도 타일: 본 적 있는 타일만 저장(일괄 내려받기 없음, OSM 이용정책 준수), 7일 지나면 갱신
  */
-const APP_CACHE = 'pcm-app-v4';
+const APP_CACHE = 'pcm-app-v5';
 const TILE_CACHE = 'pcm-tiles-v1';
 const TILE_MAX = 3000;
 const TILE_MAX_AGE = 7 * 24 * 3600 * 1000;
 
 const SHELL = [
-  './', './index.html', './app.js', './style.css', './manifest.json',
+  './', './index.html', './help.html', './app.js', './style.css', './manifest.json',
   './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/qrcode.js',
   './vendor/leaflet/images/layers.png', './vendor/leaflet/images/layers-2x.png',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',

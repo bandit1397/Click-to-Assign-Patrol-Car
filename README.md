@@ -6,6 +6,7 @@
 - **무료 · API 키 없음 · 서버 없음** — 배치 정보는 링크의 `#` 뒤에만 담기며 어떤 서버에도 저장되지 않습니다.
 - 지도: Leaflet + OpenStreetMap / 길안내: 카카오맵(기본)·네이버지도·티맵 앱 연결
 - 설계서: [DESIGN.md](DESIGN.md)
+- **사용 설명서**: [앱 안에서 보기](https://bandit1397.github.io/Click-to-Assign-Patrol-Car/help.html) (⚙ 설정 → 📖 사용 설명서, 인쇄·PDF 저장 가능)
 
 ## 사용법
 

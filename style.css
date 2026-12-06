@@ -257,3 +257,4 @@ body.night .leaflet-control-attribution a { color: #93c5fd; }
 .arrive-badge { background: #059669; color: #fff; font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 999px; }
 .near-hint { font-size: 14px; font-weight: 700; color: #b45309; }
 body.night .near-hint { color: #fbbf24; }
+.help-link { display: grid; place-items: center; text-decoration: none; color: inherit; font-size: 16px; }
