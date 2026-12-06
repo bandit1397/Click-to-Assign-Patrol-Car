@@ -2,7 +2,7 @@
  * 앱 파일: 네트워크 우선(항상 최신), 통신 불가 시 저장본 사용
  * 지도 타일: 본 적 있는 타일만 저장(일괄 내려받기 없음, OSM 이용정책 준수), 7일 지나면 갱신
  */
-const APP_CACHE = 'pcm-app-v2';
+const APP_CACHE = 'pcm-app-v3';
 const TILE_CACHE = 'pcm-tiles-v1';
 const TILE_MAX = 3000;
 const TILE_MAX_AGE = 7 * 24 * 3600 * 1000;

@@ -166,6 +166,21 @@
       <option value="naver">네이버지도</option>
       <option value="tmap">티맵</option>
     </select>
+    <label class="lbl" for="homeCoord">지도 시작 위치 <span class="opt">앱을 열 때 처음 보이는 곳 (예: 지구대)</span></label>
+    <p id="homeInfo" class="note"></p>
+    <input id="homeCoord" class="input" type="text" inputmode="decimal" autocomplete="off" placeholder="위도, 경도 (예: 37.56650, 126.97800)">
+    <select id="homeZoom" class="input" aria-label="시작 확대 단계">
+      <option value="13">넓게 (구 단위)</option>
+      <option value="14">조금 넓게</option>
+      <option value="15">동 단위</option>
+      <option value="16">보통</option>
+      <option value="17">자세히 (골목)</option>
+      <option value="18">아주 자세히</option>
+    </select>
+    <div class="row">
+      <button id="homeFromMap" class="btn" type="button">지금 지도 화면으로 지정</button>
+      <button id="homeClear" class="btn" type="button">지정 해제</button>
+    </div>
     <label class="lbl" for="setTheme">화면 모드</label>
     <select id="setTheme" class="input">
       <option value="auto">자동 (휴대폰 설정 따름)</option>

@@ -19,7 +19,7 @@
   const LS = {
     cars: 'pcm.cars', nav: 'pcm.nav', myCar: 'pcm.myCar',
     draft: 'pcm.draft', draftPrev: 'pcm.draftPrev', view: 'pcm.view',
-    templates: 'pcm.templates', theme: 'pcm.theme',
+    templates: 'pcm.templates', theme: 'pcm.theme', home: 'pcm.home',
   };
   const DEFAULT_VALID_H = 12;     // 기본 유효시간 (교대 근무 기준)
   const MAX_TEMPLATES = 30;
@@ -185,7 +185,11 @@
   }
 
   // ───────── 지도 ─────────
-  const view = load(LS.view, DEFAULT_VIEW);
+  // 시작 위치: 지정한 시작 위치 > 마지막으로 본 위치 > 기본값(서울시청)
+  const validView = (v) => v && Number.isFinite(v.lat) && Number.isFinite(v.lng) && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180;
+  const homeView = () => { const h = load(LS.home, null); return validView(h) ? h : null; };
+  const lastView = load(LS.view, null);
+  const view = homeView() || (validView(lastView) ? lastView : DEFAULT_VIEW);
   const map = L.map('map', { zoomControl: false, tap: true }).setView([view.lat, view.lng], view.z);
   L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
@@ -731,6 +735,7 @@
     $('#setNav').value = navApp;
     $('#setMyCar').textContent = load(LS.myCar, '') || '-';
     $('#setTheme').value = theme;
+    fillHome(homeView());
     renderInstall();
     openModal('#settingsModal');
   });
@@ -739,7 +744,46 @@
     localStorage.removeItem(LS.myCar);
     $('#setMyCar').textContent = '-';
   });
+  // ── 지도 시작 위치 ──
+  function fillHome(h) {
+    $('#homeCoord').value = h ? `${h.lat.toFixed(5)}, ${h.lng.toFixed(5)}` : '';
+    $('#homeZoom').value = String(h ? Math.min(18, Math.max(13, Math.round(h.z))) : 16);
+    $('#homeInfo').textContent = h ? '지정됨 — 앱을 열면 이 위치에서 시작합니다.' : '미지정 — 마지막으로 본 위치에서 시작합니다.';
+  }
+  // "37.5665, 126.978" / "37.5665 126.978" 형식 허용, 위도·경도를 바꿔 쓴 경우(한국 기준) 자동 교정
+  function parseCoord(text) {
+    const nums = String(text).match(/-?\d+(?:\.\d+)?/g);
+    if (!nums || nums.length !== 2) return null;
+    let lat = Number(nums[0]), lng = Number(nums[1]);
+    if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) [lat, lng] = [lng, lat];
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat, lng };
+  }
+  $('#homeFromMap').addEventListener('click', () => {
+    const c = map.getCenter();
+    $('#homeCoord').value = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`;
+    $('#homeZoom').value = String(Math.min(18, Math.max(13, map.getZoom())));
+    $('#homeInfo').textContent = '지금 화면 중앙으로 지정합니다. "저장"을 눌러야 적용됩니다.';
+  });
+  $('#homeClear').addEventListener('click', () => {
+    $('#homeCoord').value = '';
+    $('#homeInfo').textContent = '지정을 해제합니다. "저장"을 눌러야 적용됩니다.';
+  });
+
   $('#setSave').addEventListener('click', () => {
+    const homeText = $('#homeCoord').value.trim();
+    let home = null;
+    if (homeText) {
+      home = parseCoord(homeText);
+      if (!home) { toast('시작 위치 좌표 형식이 올바르지 않습니다. 예: 37.56650, 126.97800', 4000); $('#homeCoord').focus(); return; }
+      home.z = parseInt($('#homeZoom').value, 10) || 16;
+    }
+    const prevHome = homeView();
+    const homeChanged = JSON.stringify(prevHome) !== JSON.stringify(home);
+    if (home) store(LS.home, home); else localStorage.removeItem(LS.home);
+    if (home && homeChanged && mode === 'editor') map.setView([home.lat, home.lng], home.z);
+    const outside = home && (home.lat < 33 || home.lat > 39 || home.lng < 124 || home.lng > 132);
+
     const list = $('#setCars').value.split(/[\n,]+/).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
     const seen = new Set();
     cars = list.filter((c) => (seen.has(norm(c)) ? false : seen.add(norm(c)))).slice(0, 60);
@@ -750,7 +794,7 @@
     applyTheme();
     closeModal('#settingsModal');
     if (mode === 'viewer') renderCard();
-    toast('설정을 저장했습니다.');
+    toast(outside ? '저장했습니다. 단, 시작 위치가 국내 범위를 벗어났습니다. 좌표를 확인하세요.' : '설정을 저장했습니다.', outside ? 4500 : 2800);
   });
 
   // ───────── 화면 전환 ─────────
